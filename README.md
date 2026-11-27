@@ -18,7 +18,8 @@ Mở web, đăng nhập bằng email và mật khẩu đã tạo trong Firebase 
 
 - Tháng đã qua và tháng hiện tại trừ theo **chi tiêu thực tế** đã ghi; tháng tương lai trừ theo **hạn mức**. Tháng đã qua mà chưa ghi khoản chi nào thì tạm tính theo hạn mức.
 - Chi bằng nguồn **trả ngay** trừ vào dòng tiền đúng ngày chi. Chi bằng nguồn **trả sau** (thẻ tín dụng, ví trả sau) không trừ ngay mà sinh dòng "Hóa đơn thẻ dự kiến" ở tháng sau.
-- **Số dư đầu tháng** để trống thì tự lấy số dư cuối của tháng trước. Nhập tay thì số đó thành mốc, các tháng sau tính tiếp từ đó.
+- **Mỗi tháng tính riêng**: số dư đầu tháng mặc định là 0, không cộng dồn. Tích "Cộng dồn số dư cuối tháng sang tháng sau" ở tab Tháng này nếu muốn nối các tháng.
+- **Số dư thật hôm nay** (chỉ tháng hiện tại): nhập số tiền đang có, app tự suy ra số dư đầu tháng bằng cách trừ các khoản đã xảy ra (thu và chi đã đến ngày, nợ đã tick đã trả). Cũng nhập tay được số dư đầu tháng.
 - Khoản đến hạn ngày 29–31 rơi vào tháng ngắn hơn sẽ tính vào ngày cuối tháng đó.
 
 ## Cấu trúc file

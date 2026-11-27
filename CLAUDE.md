@@ -24,8 +24,8 @@ Tăng số phiên bản trong `index.html`: `app.js?v=N` và `app.css?v=N`. Quê
 
 Firestore: collection `soNo`, document id = uid, trường `data` là chuỗi JSON, kèm `updatedAt`. Bộ nhớ tạm trên máy: `localStorage["so-no:<uid>"]`.
 
-Cấu trúc hiện tại (`DATA_VERSION = 5`):
-`debts, incomes, chi, hanMuc, nguon, paid, dungHanMuc, boUocTinh, thuTu, duDau, updatedAt`
+Cấu trúc hiện tại (`DATA_VERSION = 6`):
+`debts, incomes, chi, hanMuc, nguon, paid, dungHanMuc, boUocTinh, thuTu, duDau, congDon, soDuThat, updatedAt`
 
 Đổi cấu trúc thì **tăng `DATA_VERSION` và bổ sung hàm `nangCap`** để bản cũ tự nâng cấp. Không bao giờ làm mất trường cũ.
 
@@ -34,7 +34,7 @@ Cấu trúc hiện tại (`DATA_VERSION = 5`):
 Đây là các lỗi đã từng làm mất dữ liệu thật của người dùng:
 
 1. **Không đóng dấu `updatedAt` khi chỉ mở app.** Chỉ lưu khi nội dung thật sự đổi (so qua `noiDungRef`). Vi phạm thì dữ liệu cũ trên máy này đè bản mới từ máy khác.
-2. **Không ghi hay đẩy danh sách mẫu (`SEED_DEBTS`) lên đám mây.** Danh sách mẫu chỉ để hiển thị khi tài khoản chưa có gì.
+2. **Không ghi hay đẩy dữ liệu giả lên đám mây khi tài khoản chưa có gì.** Tài khoản trống chỉ hiện sổ trống (`khoTrong`), không đóng dấu, không lưu.
 3. **Không đẩy gì lên đám mây trước khi nhận snapshot đầu tiên** (`daCoSnapshot`).
 4. **Không để người dùng kẹt ở màn hình chờ** không có lối thoát. Mọi lỗi phải hiện ra bằng lời rõ ràng, kèm mã lỗi gốc.
 
@@ -42,7 +42,8 @@ Cấu trúc hiện tại (`DATA_VERSION = 5`):
 
 - Tháng đã qua và tháng hiện tại: chi tiêu thực tế. Tháng tương lai: hạn mức. Tháng đã qua chưa ghi khoản chi nào: tạm tính theo hạn mức.
 - Nguồn **trả ngay** trừ vào dòng tiền đúng ngày chi. Nguồn **trả sau** sinh dòng "Hóa đơn thẻ dự kiến" ở tháng sau (`uocTinhHoaDon`), bỏ được qua `boUocTinh`.
-- `duDau[thang]` nhập tay thì neo lại chuỗi lũy kế từ tháng đó; để trống thì nối tiếp tháng trước.
+- **Không cộng dồn mặc định** (`congDon: false`): mỗi tháng bắt đầu từ 0 trừ khi có `duDau[thang]`. Bật `congDon` thì tháng không nhập tay nối tiếp số dư cuối của tháng trước.
+- `duDau[thang]` là số dư đầu tháng, nhập tay hoặc suy ra từ số dư thật. Số dư thật nhập ở tháng hiện tại: `duDau = số thật - các khoản đã xảy ra` (thu và chi có ngày <= hôm nay, nợ đã tick đã trả; hóa đơn thẻ dự kiến không tính). Kết quả được **đóng băng** vào `duDau`, `soDuThat[thang] = {so, ngay}` chỉ để hiển thị. Nhập tay `duDau` thì xóa `soDuThat` của tháng đó.
 - `ov[thang]` trên khoản nợ hoặc khoản thu = số tiền riêng cho đúng tháng đó.
 - `thuTu[thang]` = thứ tự kéo thả, chỉ áp cho tháng đó, không đổi ngày đến hạn.
 - Ngày 29–31 rơi vào tháng ngắn hơn thì dồn về ngày cuối tháng (`ngayThuc`).

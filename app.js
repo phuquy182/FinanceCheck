@@ -29,13 +29,11 @@ const Plus = p => React.createElement(Svg, p, [P("M5 12h14"), P("M12 5v14")]);
 const Trash2 = p => React.createElement(Svg, p, [P("M3 6h18"), P("M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"), P("M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2")]);
 const Check = p => React.createElement(Svg, p, P("M20 6 9 17l-5-5"));
 const Wallet = p => React.createElement(Svg, p, [P("M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5"), P("M18 12h.01")]);
-const PiggyBank = p => React.createElement(Svg, p, [P("M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"), P("M2 9v1c0 1.1.9 2 2 2h1")]);
 const CalendarDays = p => React.createElement(Svg, p, [P("M8 2v4"), P("M16 2v4"), P("M3 10h18"), P("M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"), P("M8 14h.01"), P("M12 14h.01"), P("M16 14h.01")]);
 const Pencil = p => React.createElement(Svg, p, P("M21.2 6.2 17.8 2.8a2 2 0 0 0-2.8 0L3 14.8V21h6.2L21.2 9a2 2 0 0 0 0-2.8z"));
 const X = p => React.createElement(Svg, p, [P("M18 6 6 18"), P("m6 6 12 12")]);
 const TriangleAlert = p => React.createElement(Svg, p, [P("m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z"), P("M12 9v4"), P("M12 17h.01")]);
 const Flag = p => React.createElement(Svg, p, [P("M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"), P("M4 22v-7")]);
-const RotateCcw = p => React.createElement(Svg, p, [P("M3 12a9 9 0 1 0 3-6.7L3 8"), P("M3 3v5h5")]);
 const CreditCard = p => React.createElement(Svg, p, [P("M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"), P("M2 10h20")]);
 const Banknote = p => React.createElement(Svg, p, [P("M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"), P("M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"), P("M6 12h.01"), P("M18 12h.01")]);
 const LogOut = p => React.createElement(Svg, p, [P("M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"), P("m16 17 5-5-5-5"), P("M21 12H9")]);
@@ -45,220 +43,6 @@ const ShoppingBag = p => React.createElement(Svg, p, [P("M6 2 3 6v14a2 2 0 0 0 2
 const GripVertical = p => React.createElement(Svg, p, [P("M9 5h.01"), P("M9 12h.01"), P("M9 19h.01"), P("M15 5h.01"), P("M15 12h.01"), P("M15 19h.01")]);
 const ArrowUpDown = p => React.createElement(Svg, p, [P("m21 16-4 4-4-4"), P("M17 20V4"), P("m3 8 4-4 4 4"), P("M7 4v16")]);
 
-/* ================================================================== */
-/* Dữ liệu mồi: chỉ hiện khi tài khoản chưa có gì trên đám mây          */
-/* ================================================================== */
-
-const SEED_DEBTS = [{
-  id: "d01",
-  name: "MoMo trả góp",
-  source: "MoMo",
-  day: 3,
-  start: "2026-10",
-  periods: 21,
-  amount: 3101000,
-  ov: {
-    "2026-10": 3100000
-  }
-}, {
-  id: "d02",
-  name: "Vay nhanh 8tr",
-  source: "Vay nhanh",
-  day: 4,
-  start: "2026-09",
-  periods: 15,
-  amount: 787948,
-  ov: {}
-}, {
-  id: "d03",
-  name: "SEasy 5tr (05/05)",
-  source: "SEasy",
-  day: 5,
-  start: "2026-10",
-  periods: 8,
-  amount: 577461,
-  ov: {
-    "2027-05": 591362
-  }
-}, {
-  id: "d04",
-  name: "Góp Sacombank",
-  source: "Sacombank",
-  day: 5,
-  start: "2026-10",
-  periods: 10,
-  amount: 1192246,
-  ov: {
-    "2027-02": 858994,
-    "2027-03": 858994,
-    "2027-04": 192328,
-    "2027-05": 192328,
-    "2027-06": 192328,
-    "2027-07": 192328
-  }
-}, {
-  id: "d05",
-  name: "HD Saison lớn",
-  source: "HD Saison",
-  day: 7,
-  start: "2026-10",
-  periods: 16,
-  amount: 1820000,
-  ov: {}
-}, {
-  id: "d06",
-  name: "HD Saison nhỏ",
-  source: "HD Saison",
-  day: 7,
-  start: "2026-09",
-  periods: 6,
-  amount: 1100000,
-  ov: {}
-}, {
-  id: "d07",
-  name: "SEasy 1tr",
-  source: "SEasy",
-  day: 8,
-  start: "2026-10",
-  periods: 5,
-  amount: 199651,
-  ov: {
-    "2027-02": 201227
-  }
-}, {
-  id: "d08",
-  name: "SEasy 15,6tr",
-  source: "SEasy",
-  day: 9,
-  start: "2026-10",
-  periods: 10,
-  amount: 1801679,
-  ov: {
-    "2027-07": 1839485
-  }
-}, {
-  id: "d09",
-  name: "SEasy 2,2tr",
-  source: "SEasy",
-  day: 12,
-  start: "2026-10",
-  periods: 5,
-  amount: 439232,
-  ov: {
-    "2027-02": 442701
-  }
-}, {
-  id: "d10",
-  name: "SEasy 8tr",
-  source: "SEasy",
-  day: 13,
-  start: "2026-10",
-  periods: 1,
-  amount: 839894,
-  ov: {}
-}, {
-  id: "d11",
-  name: "TGDĐ 144595886643",
-  source: "Thế Giới Di Động",
-  day: 15,
-  start: "2026-10",
-  periods: 11,
-  amount: 872667,
-  ov: {}
-}, {
-  id: "d12",
-  name: "TGDĐ chuyển đổi 07/2026",
-  source: "Thế Giới Di Động",
-  day: 15,
-  start: "2026-10",
-  periods: 9,
-  amount: 708458,
-  ov: {
-    "2027-06": 708450
-  }
-}, {
-  id: "d13",
-  name: "TGDĐ chuyển đổi 08/2026",
-  source: "Thế Giới Di Động",
-  day: 15,
-  start: "2026-10",
-  periods: 7,
-  amount: 763607,
-  ov: {
-    "2027-04": 763598
-  }
-}, {
-  id: "d14",
-  name: "TGDĐ chuyển đổi 09/2026",
-  source: "Thế Giới Di Động",
-  day: 15,
-  start: "2026-10",
-  periods: 8,
-  amount: 764848,
-  ov: {
-    "2027-05": 764843
-  }
-}, {
-  id: "d15",
-  name: "TGDĐ 144877800475",
-  source: "Thế Giới Di Động",
-  day: 15,
-  start: "2026-10",
-  periods: 6,
-  amount: 122327,
-  ov: {
-    "2027-03": 122325
-  }
-}, {
-  id: "d16",
-  name: "Ứng trước 3tr",
-  source: "Ứng trước",
-  day: 20,
-  start: "2026-09",
-  periods: 1,
-  amount: 3313322,
-  ov: {}
-}, {
-  id: "d17",
-  name: "SEasy 5tr (24/04)",
-  source: "SEasy",
-  day: 24,
-  start: "2026-09",
-  periods: 8,
-  amount: 577461,
-  ov: {
-    "2027-04": 584033
-  }
-}, {
-  id: "d18",
-  name: "Vay 20tr",
-  source: "Vay 20tr",
-  day: 25,
-  start: "2026-09",
-  periods: 9,
-  amount: 2620000,
-  ov: {}
-}, {
-  id: "d19",
-  name: "SEasy 5tr (28/02)",
-  source: "SEasy",
-  day: 28,
-  start: "2026-09",
-  periods: 3,
-  amount: 664826,
-  ov: {
-    "2026-11": 650858
-  }
-}];
-const SEED_PAID = {
-  "2026-09|d01": true,
-  "2026-09|d03": true,
-  "2026-09|d04": true,
-  "2026-09|d05": true,
-  "2026-09|d07": true,
-  "2026-09|d08": true,
-  "2026-09|d09": true
-};
 const NGUON_MAC_DINH = [{
   id: "n1",
   ten: "Tiền mặt",
@@ -293,7 +77,7 @@ const NHOM = [{
   chu: "text-violet-600",
   nhat: "bg-violet-50"
 }];
-const DATA_VERSION = 5;
+const DATA_VERSION = 6;
 
 /* ================================================================== */
 /* Tiện ích                                                            */
@@ -380,6 +164,8 @@ function nangCap(s) {
     boUocTinh: s.boUocTinh || {},
     thuTu: s.thuTu || {},
     duDau: s.duDau || {},
+    congDon: !!s.congDon,
+    soDuThat: s.soDuThat || {},
     updatedAt: s.updatedAt || 0
   };
   if (v < 2) out.debts = out.debts.map(d => ({
@@ -403,7 +189,9 @@ const goiNoiDung = d => JSON.stringify({
   dungHanMuc: d.dungHanMuc,
   boUocTinh: d.boUocTinh,
   thuTu: d.thuTu || {},
-  duDau: d.duDau || {}
+  duDau: d.duDau || {},
+  congDon: !!d.congDon,
+  soDuThat: d.soDuThat || {}
 });
 
 /* ================================================================== */
@@ -425,8 +213,10 @@ function App() {
   const [paid, setPaid] = useState({});
   const [dungHanMuc, setDungHanMuc] = useState(false);
   const [boUocTinh, setBoUocTinh] = useState({});
-  const [thuTu, setThuTu] = useState({});
-  const [duDau, setDuDau] = useState({}); // số dư đầu tháng nhập tay; để trống thì lấy của tháng trước // { "2026-10": ["no:d01", ...] } chỉ áp cho đúng tháng đó
+  const [thuTu, setThuTu] = useState({}); // { "2026-10": ["no:d01", ...] } chỉ áp cho đúng tháng đó
+  const [duDau, setDuDau] = useState({}); // số dư đầu tháng nhập tay hoặc suy ra từ số dư thật
+  const [congDon, setCongDon] = useState(false); // false: mỗi tháng tính riêng; true: số dư cuối tháng nối sang đầu tháng sau
+  const [soDuThat, setSoDuThat] = useState({}); // { "2026-11": { so, ngay } } số dư thật đã nhập, để hiển thị
   const [coDuLieu, setCoDuLieu] = useState(false);
   const [month, setMonth] = useState(NAY.key);
   const [tab, setTab] = useState("thang");
@@ -453,14 +243,13 @@ function App() {
       setBoUocTinh(d.boUocTinh);
       setThuTu(d.thuTu || {});
       setDuDau(d.duDau || {});
+      setCongDon(!!d.congDon);
+      setSoDuThat(d.soDuThat || {});
       setCoDuLieu(true);
     };
     window.khoTrong = () => {
-      // Tài khoản chưa có gì: hiện danh sách mẫu nhưng KHÔNG ghi, KHÔNG đẩy lên
-      const d = nangCap({
-        debts: SEED_DEBTS,
-        paid: SEED_PAID
-      });
+      // Tài khoản chưa có gì: hiện sổ trống, KHÔNG ghi, KHÔNG đẩy lên
+      const d = nangCap({});
       noiDungRef.current = goiNoiDung(d);
       setDebts(d.debts);
       setIncomes(d.incomes);
@@ -512,7 +301,9 @@ function App() {
       dungHanMuc,
       boUocTinh,
       thuTu,
-      duDau
+      duDau,
+      congDon,
+      soDuThat
     };
     const noiDung = goiNoiDung(goi);
     if (noiDung === noiDungRef.current) return;
@@ -522,7 +313,7 @@ function App() {
       updatedAt: Date.now()
     });
     if (window.Sync) window.Sync.save(json);
-  }, [debts, incomes, chi, hanMuc, nguon, paid, dungHanMuc, boUocTinh, thuTu, duDau, coDuLieu]);
+  }, [debts, incomes, chi, hanMuc, nguon, paid, dungHanMuc, boUocTinh, thuTu, duDau, congDon, soDuThat, coDuLieu]);
 
   /* ---------- tra cứu nguồn ---------- */
   const nguonMap = useMemo(() => {
@@ -648,9 +439,9 @@ function App() {
       const sh = sinhHoatChoDongTien(k);
       const uoc = tongUocTinh(k);
       const net = inc - sh.so - due - uoc;
-      // Nhập tay thì lấy số đó làm mốc đầu tháng, không nhập thì nối tiếp tháng trước
+      // Nhập tay thì lấy số đó làm mốc đầu tháng. Không nhập: tắt cộng dồn thì bắt đầu từ 0, bật thì nối tiếp tháng trước
       const tuNhap = duDau[k] !== undefined && duDau[k] !== "";
-      const dauThang = tuNhap ? +duDau[k] : dong;
+      const dauThang = tuNhap ? +duDau[k] : congDon ? dong : 0;
       dong = dauThang + net;
       map[k] = {
         due,
@@ -666,7 +457,7 @@ function App() {
       };
     });
     return map;
-  }, [months, debts, incomes, chi, hanMuc, paid, nguon, dungHanMuc, boUocTinh, duDau, NAY.key]);
+  }, [months, debts, incomes, chi, hanMuc, paid, nguon, dungHanMuc, boUocTinh, duDau, congDon, NAY.key]);
   const cur = byMonth[month] || {
     due: 0,
     paidSum: 0,
@@ -825,6 +616,43 @@ function App() {
     setModal(null);
   };
 
+  /* Số dư đầu tháng: nhập tay, hoặc suy ra từ số dư thật đang có (chỉ cho tháng hiện tại).
+     Số dư thật = số dư đầu tháng + những khoản ĐÃ xảy ra, nên đầu tháng = số thật - các khoản đó.
+     Đã xảy ra: khoản thu và khoản chi có ngày <= hôm nay, khoản nợ đã tick "đã trả" (dù đến hạn lúc nào).
+     Hóa đơn thẻ dự kiến chỉ là ước tính nên không tính. */
+  const xoaDuDau = () => {
+    setDuDau(d => {
+      const n = { ...d };
+      delete n[month];
+      return n;
+    });
+    setSoDuThat(s => {
+      const n = { ...s };
+      delete n[month];
+      return n;
+    });
+  };
+  const datDuDauTay = v => {
+    if (v === "" || v === undefined) return xoaDuDau();
+    setDuDau(d => ({ ...d, [month]: v }));
+    setSoDuThat(s => {
+      const n = { ...s };
+      delete n[month]; // nhập tay đầu tháng thì số dư thật cũ không còn đúng
+      return n;
+    });
+  };
+  const datSoDuThat = v => {
+    if (v === "" || v === undefined) return xoaDuDau();
+    if (month !== NAY.key) return;
+    const daXayRa = timeline.reduce((s, it) => {
+      if (it.loai === "uoc") return s;
+      if (it.loai === "no") return it.daTra ? s + it.tien : s;
+      return it.day <= NAY.ngay ? s + it.tien : s;
+    }, 0);
+    setDuDau(d => ({ ...d, [month]: Math.round(v - daXayRa) }));
+    setSoDuThat(s => ({ ...s, [month]: { so: +v, ngay: NAY.ngay } }));
+  };
+
   /* ---------- màn hình đăng nhập ---------- */
   if (sync.state !== "on") {
     return /*#__PURE__*/React.createElement(ManHinhDangNhap, {
@@ -910,13 +738,11 @@ function App() {
     timeline: timeline,
     duDau: cur.dauThang,
     duDauNhap: duDau[month],
-    datDuDau: v => setDuDau(d => {
-      const n = {
-        ...d
-      };
-      if (v === "" || v === undefined) delete n[month];else n[month] = v;
-      return n;
-    }),
+    datDuDau: datDuDauTay,
+    soDuThat: soDuThat[month],
+    datSoDuThat: datSoDuThat,
+    congDon: congDon,
+    setCongDon: setCongDon,
     hanMuc: hanMuc,
     setHanMuc: setHanMuc,
     soChi: soChi,
@@ -1045,6 +871,10 @@ function TabThang({
   duDau,
   duDauNhap,
   datDuDau,
+  soDuThat,
+  datSoDuThat,
+  congDon,
+  setCongDon,
   hanMuc,
   setHanMuc,
   soChi,
@@ -1128,7 +958,7 @@ function TabThang({
     gt: cur.net,
     tot: cur.net >= 0
   }), /*#__PURE__*/React.createElement(ChiSo, {
-    nhan: "Lũy kế",
+    nhan: congDon ? "Lũy kế" : "Cuối tháng",
     gt: cur.cum,
     tot: cur.cum >= 0
   })), cur.uoc > 0 && /*#__PURE__*/React.createElement("div", {
@@ -1167,7 +997,7 @@ function TabThang({
     className: "flex-1 min-w-0 text-sm text-slate-500"
   }, "Số dư đầu tháng", /*#__PURE__*/React.createElement("span", {
     className: "block text-xs text-slate-400"
-  }, coNhapTay ? "Bạn tự nhập, các tháng sau tính tiếp từ đây" : "Để trống thì tự lấy của tháng trước")), /*#__PURE__*/React.createElement(NumInput, {
+  }, coNhapTay ? (soDuThat ? `Suy ra từ số dư thật bạn nhập ngày ${soDuThat.ngay}` : "Bạn tự nhập") + (congDon ? ", các tháng sau tính tiếp từ đây" : "") : congDon ? "Để trống thì tự lấy của tháng trước" : "Để trống thì bắt đầu từ 0, không cộng dồn")), /*#__PURE__*/React.createElement(NumInput, {
     value: coNhapTay ? duDauNhap : "",
     onChange: datDuDau,
     placeholder: fmt(duDau),
@@ -1175,10 +1005,32 @@ function TabThang({
   }), coNhapTay && /*#__PURE__*/React.createElement("button", {
     onClick: () => datDuDau(""),
     className: "p-1 text-slate-300 hover:text-rose-500 shrink-0",
-    "aria-label": "Bỏ số nhập tay, tự lấy của tháng trước"
+    "aria-label": "Bỏ số nhập tay"
   }, /*#__PURE__*/React.createElement(X, {
     size: 14
-  }))), timeline.map((it, n) => /*#__PURE__*/React.createElement("li", {
+  }))), laThangNay && /*#__PURE__*/React.createElement("li", {
+    key: "so-du-that",
+    className: "rounded-2xl border border-dashed bg-slate-50 border-slate-200 px-3 py-2 flex items-center gap-2"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "flex-1 min-w-0 text-sm text-slate-500"
+  }, "Số dư thật hôm nay", /*#__PURE__*/React.createElement("span", {
+    className: "block text-xs text-slate-400"
+  }, soDuThat ? `Đã nhập ${fmt(soDuThat.so)}đ ngày ${soDuThat.ngay}, số dư đầu tháng đã tự suy ra` : "Nhập số tiền đang có, app tự suy ra số dư đầu tháng (tính thu và chi đã đến ngày, nợ đã tick đã trả)")), /*#__PURE__*/React.createElement(NumInput, {
+    value: soDuThat ? soDuThat.so : "",
+    onChange: datSoDuThat,
+    placeholder: "0",
+    className: "w-32 text-right tabular-nums font-semibold bg-white border text-slate-600 border-slate-200 rounded-xl px-2 py-1 outline-none focus:border-violet-300"
+  })), /*#__PURE__*/React.createElement("li", {
+    key: "cong-don",
+    className: "px-1"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "flex items-center gap-2 text-xs text-slate-500"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: congDon,
+    onChange: e => setCongDon(e.target.checked),
+    className: "w-4 h-4 accent-violet-400"
+  }), "Cộng dồn số dư cuối tháng sang tháng sau")), timeline.map((it, n) => /*#__PURE__*/React.createElement("li", {
     key: it.khoa || `${it.loai}-${it.id}-${n}`,
     ref: el => { hangRef.current[n] = el; },
     className: `${keo && keo.tu === n ? "opacity-40 " : ""}${keo && keo.toi === n && keo.tu !== n && keo.tu + 1 !== n ? "border-t-4 border-t-violet-400 " : ""}${keo && keo.toi === timeline.length && n === timeline.length - 1 && keo.tu !== n ? "border-b-4 border-b-violet-400 " : ""}bg-white rounded-2xl shadow-sm border-l-4 transition-opacity ${it.loai === "thu" ? "border-emerald-300" : it.loai === "chi" ? "border-amber-200" : it.loai === "uoc" ? "border-sky-300 border-dashed" : it.daTra ? "border-slate-200" : it.cuoiKy ? "border-violet-300" : "border-rose-200"}`
