@@ -43,7 +43,7 @@ Cấu trúc hiện tại (`DATA_VERSION = 6`):
 - Tháng đã qua và tháng hiện tại: chi tiêu thực tế. Tháng tương lai: hạn mức. Tháng đã qua chưa ghi khoản chi nào: tạm tính theo hạn mức.
 - Nguồn **trả ngay** trừ vào dòng tiền đúng ngày chi. Nguồn **trả sau** sinh dòng "Hóa đơn thẻ dự kiến" ở tháng sau (`uocTinhHoaDon`), bỏ được qua `boUocTinh`.
 - **Không cộng dồn mặc định** (`congDon: false`): mỗi tháng bắt đầu từ 0 trừ khi có `duDau[thang]`. Bật `congDon` thì tháng không nhập tay nối tiếp số dư cuối của tháng trước.
-- `duDau[thang]` là số dư đầu tháng, nhập tay hoặc suy ra từ số dư thật. Số dư thật nhập ở tháng hiện tại: `duDau = số thật - các khoản đã xảy ra` (thu và chi có ngày <= hôm nay, nợ đã tick đã trả; hóa đơn thẻ dự kiến không tính). Kết quả được **đóng băng** vào `duDau`, `soDuThat[thang] = {so, ngay}` chỉ để hiển thị. Nhập tay `duDau` thì xóa `soDuThat` của tháng đó.
+- `duDau[thang]` là số dư đầu tháng, nhập tay hoặc suy ra từ số dư thật. Số dư thật nhập ở tháng hiện tại: `duDau = số thật - các khoản đã xảy ra` (thu và chi có ngày <= hôm nay, nợ đã tick đã trả; hóa đơn thẻ dự kiến không tính), **cộng ngược** các khoản của tháng sau đã tick trả trước (tiền đã ra khỏi tài khoản, nhưng tháng sau vẫn trừ lại khoản đó, nên nếu không cộng ngược sẽ trừ hai lần). Kết quả được **đóng băng** vào `duDau`, `soDuThat[thang] = {so, ngay}` chỉ để hiển thị. Nhập tay `duDau` thì xóa `soDuThat` của tháng đó.
 - `ov[thang]` trên khoản nợ hoặc khoản thu = số tiền riêng cho đúng tháng đó.
 - `thuTu[thang]` = thứ tự kéo thả, chỉ áp cho tháng đó, không đổi ngày đến hạn.
 - Ngày 29–31 rơi vào tháng ngắn hơn thì dồn về ngày cuối tháng (`ngayThuc`).

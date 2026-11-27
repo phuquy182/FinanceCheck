@@ -649,8 +649,19 @@ function App() {
       if (it.loai === "no") return it.daTra ? s + it.tien : s;
       return it.day <= NAY.ngay ? s + it.tien : s;
     }, 0);
-    setDuDau(d => ({ ...d, [month]: Math.round(v - daXayRa) }));
-    setSoDuThat(s => ({ ...s, [month]: { so: +v, ngay: NAY.ngay } }));
+    // Khoản của THÁNG SAU đã tick "đã trả" nghĩa là tiền đã ra khỏi tài khoản từ trước, nên số dư thật đã bị trừ.
+    // Tháng sau vẫn trừ lại khoản đó trong lịch của nó, nên cộng ngược vào đây để không trừ hai lần.
+    let traTruoc = 0;
+    Object.keys(paid).forEach(khoa => {
+      if (!paid[khoa]) return;
+      const [k, id] = khoa.split("|");
+      if (diffM(NAY.key, k) <= 0) return;
+      const d = debts.find(x => x.id === id);
+      const o = d && debtInMonth(d, k);
+      if (o) traTruoc += o.amount;
+    });
+    setDuDau(d => ({ ...d, [month]: Math.round(v - daXayRa + traTruoc) }));
+    setSoDuThat(s => ({ ...s, [month]: { so: +v, ngay: NAY.ngay, truoc: traTruoc } }));
   };
 
   /* ---------- màn hình đăng nhập ---------- */
@@ -1015,7 +1026,7 @@ function TabThang({
     className: "flex-1 min-w-0 text-sm text-slate-500"
   }, "Số dư thật hôm nay", /*#__PURE__*/React.createElement("span", {
     className: "block text-xs text-slate-400"
-  }, soDuThat ? `Đã nhập ${fmt(soDuThat.so)}đ ngày ${soDuThat.ngay}, số dư đầu tháng đã tự suy ra` : "Nhập số tiền đang có, app tự suy ra số dư đầu tháng (tính thu và chi đã đến ngày, nợ đã tick đã trả)")), /*#__PURE__*/React.createElement(NumInput, {
+  }, soDuThat ? `Đã nhập ${fmt(soDuThat.so)}đ ngày ${soDuThat.ngay}, số dư đầu tháng đã tự suy ra` + (soDuThat.truoc > 0 ? `. Đã cộng lại ${fmt(soDuThat.truoc)}đ các khoản tháng sau bạn trả trước, nên "Cuối tháng" cao hơn số thật đúng bằng số này (tháng sau sẽ trừ lại). Tick thêm khoản trả trước thì nhập lại số dư thật.` : "") : "Nhập số tiền đang có, app tự suy ra số dư đầu tháng (tính thu và chi đã đến ngày, nợ đã tick đã trả, kể cả khoản tháng sau trả trước)")), /*#__PURE__*/React.createElement(NumInput, {
     value: soDuThat ? soDuThat.so : "",
     onChange: datSoDuThat,
     placeholder: "0",
