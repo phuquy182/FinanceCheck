@@ -559,7 +559,9 @@ function App() {
         sapXep.splice(cho + 1, 0, it);
       });
     }
-    let bal = prevCum;
+    // Số nhỏ bên phải mỗi dòng chỉ hiện khi tháng này đã nhập số dư thật. Số dư thật đã trừ khoản trả trước của tháng sau, nên trừ lại ở đây.
+    const thatThang = soDuThat[month];
+    let bal = prevCum - (thatThang ? thatThang.truoc || 0 : 0);
     const out = sapXep.map(it => {
       bal += it.tien;
       return {
@@ -568,12 +570,12 @@ function App() {
         khoa: khoaCua(it)
       };
     });
-    if (out.length) {
+    if (out.length && thatThang) {
       const min = Math.min(...out.map(o => o.bal));
       if (min < 0) out[out.findIndex(o => o.bal === min)].day_ = true;
     }
     return out;
-  }, [debts, incomes, chi, month, paid, prevCum, nguon, boUocTinh, thuTu]);
+  }, [debts, incomes, chi, month, paid, prevCum, nguon, boUocTinh, thuTu, soDuThat]);
   const lowest = timeline.length ? Math.min(...timeline.map(t => t.bal)) : prevCum;
   const totalLeft = months.reduce((s, k) => diffM(month, k) >= 0 ? s + byMonth[k].remain : s, 0);
   const endMonth = months.length ? months[months.length - 1] : month;
@@ -745,7 +747,7 @@ function App() {
     month: month,
     NAY: NAY,
     cur: cur,
-    lowest: lowest,
+    lowest: soDuThat[month] ? lowest : 0,
     timeline: timeline,
     duDau: cur.dauThang,
     duDauNhap: duDau[month],
@@ -999,7 +1001,7 @@ function TabThang({
     className: "text-xs text-violet-600 bg-violet-50 rounded-xl px-3 py-2 mb-2"
   }, "Giữ biểu tượng ⋮⋮ bên trái rồi kéo lên xuống. Chỉ đổi thứ tự và số dư chạy của tháng này, ngày đến hạn và các tháng khác giữ nguyên.") : /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-400 px-1 mb-2"
-  }, coThuTuRieng ? "Tháng này đang dùng thứ tự bạn tự sắp. Số nhỏ = số dư sau khoản đó." : "Số nhỏ = số dư sau khoản đó."), /*#__PURE__*/React.createElement("ol", {
+  }, (coThuTuRieng ? "Tháng này đang dùng thứ tự bạn tự sắp. " : "") + (soDuThat ? "Số nhỏ = tiền còn trong tay sau khoản đó." : "Số dư sau từng khoản chỉ hiện ở tháng bạn đã nhập số dư thật.")), /*#__PURE__*/React.createElement("ol", {
     className: "space-y-1.5"
   }, (hangRef.current.length = timeline.length, null), /*#__PURE__*/React.createElement("li", {
     key: "du-dau-thang",
@@ -1084,7 +1086,7 @@ function TabThang({
     className: "text-right shrink-0"
   }, /*#__PURE__*/React.createElement("div", {
     className: `font-semibold tabular-nums ${it.loai === "thu" ? "text-emerald-500" : it.daTra ? "text-slate-300" : it.loai === "chi" ? "text-amber-600 text-sm" : it.loai === "uoc" ? "text-sky-600 text-sm" : "text-slate-700"}`
-  }, it.tien > 0 ? "+" : "", fmt(it.tien)), /*#__PURE__*/React.createElement("div", {
+  }, it.tien > 0 ? "+" : "", fmt(it.tien)), soDuThat && /*#__PURE__*/React.createElement("div", {
     className: `text-xs tabular-nums ${it.bal < 0 ? "text-rose-400" : "text-slate-400"}`
   }, fmt(it.bal))), it.loai === "no" && /*#__PURE__*/React.createElement("button", {
     onClick: () => togglePaid(it.id),

@@ -47,6 +47,7 @@ Cấu trúc hiện tại (`DATA_VERSION = 6`):
 - `ov[thang]` trên khoản nợ hoặc khoản thu = số tiền riêng cho đúng tháng đó.
 - `thuTu[thang]` = thứ tự kéo thả, chỉ áp cho tháng đó, không đổi ngày đến hạn.
 - Ngày 29–31 rơi vào tháng ngắn hơn thì dồn về ngày cuối tháng (`ngayThuc`).
+- Số nhỏ dưới mỗi dòng (số dư sau khoản đó) **chỉ hiện ở tháng đã nhập số dư thật** (`soDuThat[thang]`), và trừ lại `truoc` để ra đúng tiền còn trong tay. Tháng chưa nhập thì ẩn số nhỏ và nhãn "đáy", để không hiện số âm vô nghĩa.
 - Số tiền hiển thị nhóm 3 chữ số ngăn bằng dấu cách: `3 101 000`.
 - Dự báo chi tiêu cuối tháng chỉ hiện từ ngày 7 trở đi; trước đó chia cho số ngày quá nhỏ nên vô nghĩa.
 
