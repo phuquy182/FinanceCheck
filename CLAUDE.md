@@ -1,10 +1,10 @@
 # FinanceCheck — hướng dẫn cho Claude
 
-Web app cá nhân theo dõi nợ, thu nhập, chi tiêu theo tháng. Giao tiếp với người dùng bằng **tiếng Việt**, ngắn gọn và thực dụng.
+Web app cá nhân theo dõi nợ, thu nhập và dòng tiền theo tháng, kèm dự báo và gợi ý xoay vòng. Giao tiếp với người dùng bằng **tiếng Việt**, ngắn gọn và thực dụng.
 
 ## Cấu trúc
 
-Trang tĩnh, Netlify tự deploy mỗi khi push lên `main`. Không có bước build phía Netlify.
+Trang tĩnh, Cloudflare Workers tự deploy mỗi khi push lên `main` (https://financecheck1.phuquy182-anh.workers.dev/). Không có bước build.
 
 - `index.html` — khung trang + lớp đồng bộ Firebase (script `type="module"`, đối tượng `window.Sync`). Cấu hình Firebase nhúng sẵn trong file; đây **không phải** bí mật, Firebase thiết kế để nó công khai.
 - `app.js` — toàn bộ giao diện React 18, **đã biên dịch** sang `React.createElement`. Không có file JSX gốc, nên sửa trực tiếp file này. React tải từ unpkg dạng UMD, không dùng `import`.
@@ -14,7 +14,7 @@ Trang tĩnh, Netlify tự deploy mỗi khi push lên `main`. Không có bước 
   ```
   với `content: ["./app.js"]` và file vào gồm ba dòng `@tailwind base/components/utilities`.
 - `sw.js` — service worker, **ưu tiên mạng** cho file của trang. Đừng đổi sang ưu tiên bộ nhớ đệm: từng gây lỗi `index.html` mới chạy với `app.js` cũ sau mỗi lần deploy, biểu hiện giống hệt lỗi đăng nhập.
-- `_headers` — Netlify, `no-cache` cho các file chính.
+- `_headers` — `no-cache` cho các file chính.
 
 ## Mỗi lần sửa app.js hoặc app.css
 
@@ -24,8 +24,13 @@ Tăng số phiên bản trong `index.html`: `app.js?v=N` và `app.css?v=N`. Quê
 
 Firestore: collection `soNo`, document id = uid, trường `data` là chuỗi JSON, kèm `updatedAt`. Bộ nhớ tạm trên máy: `localStorage["so-no:<uid>"]`.
 
-Cấu trúc hiện tại (`DATA_VERSION = 6`):
+Cấu trúc hiện tại (`DATA_VERSION = 7`):
 `debts, incomes, chi, hanMuc, nguon, paid, dungHanMuc, boUocTinh, thuTu, duDau, congDon, soDuThat, updatedAt`
+
+Từ v7 app **không còn dùng** `chi`, `dungHanMuc`, `boUocTinh`, `thuTu`, `congDon` (đã bỏ ghi chi tiêu chi tiết, kéo thả, nút cộng dồn), nhưng vẫn giữ nguyên các trường này khi lưu.
+- `paid["thang|id"]`: `"YYYY-MM-DD"` = ngày trả thật; `true` = dấu cũ, coi như trả đúng hạn.
+- `hanMuc[thang]` giờ là **chi sinh hoạt dự kiến** của tháng; tháng không đặt dùng số của tháng gần nhất trước đó (`chiSinhHoat`), trừ đều mỗi ngày.
+- `nguon[i].xoay = {han, phi, ky}`: hạn mức xoay được, phí % mỗi kỳ, số ngày một kỳ. Không có hoặc `han = 0` thì không dùng để gợi ý.
 
 Đổi cấu trúc thì **tăng `DATA_VERSION` và bổ sung hàm `nangCap`** để bản cũ tự nâng cấp. Không bao giờ làm mất trường cũ.
 
@@ -40,20 +45,18 @@ Cấu trúc hiện tại (`DATA_VERSION = 6`):
 
 ## Quy ước tính toán
 
-- Tháng đã qua và tháng hiện tại: chi tiêu thực tế. Tháng tương lai: hạn mức. Tháng đã qua chưa ghi khoản chi nào: tạm tính theo hạn mức.
-- Nguồn **trả ngay** trừ vào dòng tiền đúng ngày chi. Nguồn **trả sau** sinh dòng "Hóa đơn thẻ dự kiến" ở tháng sau (`uocTinhHoaDon`), bỏ được qua `boUocTinh`.
-- **Không cộng dồn mặc định** (`congDon: false`): mỗi tháng bắt đầu từ 0 trừ khi có `duDau[thang]`. Bật `congDon` thì tháng không nhập tay nối tiếp số dư cuối của tháng trước.
-- `duDau[thang]` là số dư đầu tháng, nhập tay hoặc suy ra từ số dư thật. Số dư thật nhập ở tháng hiện tại: `duDau = số thật - các khoản đã xảy ra` (thu và chi có ngày <= hôm nay, nợ đã tick đã trả; hóa đơn thẻ dự kiến không tính), **cộng ngược** các khoản của tháng sau đã tick trả trước (tiền đã ra khỏi tài khoản, nhưng tháng sau vẫn trừ lại khoản đó, nên nếu không cộng ngược sẽ trừ hai lần). Kết quả được **đóng băng** vào `duDau`, `soDuThat[thang] = {so, ngay}` chỉ để hiển thị. Nhập tay `duDau` thì xóa `soDuThat` của tháng đó.
+- **Tab Tháng này chỉ tính trong tháng**: bắt đầu từ `duDau[thang]` hoặc 0. **Tab Tổng quan luôn nối tiếp** (`duBao`): đi từng ngày từ số dư thật mới nhất (`soDuThat` gần nhất, tháng <= hiện tại), ra số dư cuối từng tháng, đáy thấp nhất và tháng hết âm. Tháng chưa có số dư thật nào thì tính từ 0 đầu tháng hiện tại.
+- Khoản nợ tick với ngày trả: ngày trả trong tháng đến hạn thì dời về đúng ngày đó; trả ở tháng trước thì hiện dòng "trả trước" ở tháng trả và tháng đến hạn không trừ nữa. Dấu cũ `true` của tháng hiện tại mà hạn sau hôm nay thì đặt vào hôm nay.
+- Gợi ý xoay (`moPhongXoay`): rút nguồn rẻ trước (phí quy theo ngày), thu phí trọn kỳ ngay khi rút và mỗi khi qua thêm một kỳ, giữ tiền tới ngày cuối kỳ mới trả, trả nguồn đắt trước. "Cần thêm X/tháng" tìm nhị phân, làm tròn lên 100 000.
+- `duDau[thang]` là số dư đầu tháng, nhập tay hoặc suy ra từ số dư thật. Số dư thật nhập ở tháng hiện tại: `duDau = số thật - các khoản đã xảy ra` (thu và chi có ngày <= hôm nay, nợ đã tick đã trả; hóa đơn thẻ dự kiến không tính), **cộng ngược** các khoản của tháng sau mang dấu cũ `true` (dấu có ngày thì đã nằm trong lịch tháng trả nên không cần; tiền đã ra khỏi tài khoản, nhưng tháng sau vẫn trừ lại khoản đó, nên nếu không cộng ngược sẽ trừ hai lần). Kết quả được **đóng băng** vào `duDau`, `soDuThat[thang] = {so, ngay}` chỉ để hiển thị. Nhập tay `duDau` thì xóa `soDuThat` của tháng đó.
 - `ov[thang]` trên khoản nợ hoặc khoản thu = số tiền riêng cho đúng tháng đó.
-- `thuTu[thang]` = thứ tự kéo thả, chỉ áp cho tháng đó, không đổi ngày đến hạn.
 - Ngày 29–31 rơi vào tháng ngắn hơn thì dồn về ngày cuối tháng (`ngayThuc`).
 - Số nhỏ dưới mỗi dòng (số dư sau khoản đó) **chỉ hiện ở tháng đã nhập số dư thật** (`soDuThat[thang]`), và trừ lại `truoc` để ra đúng tiền còn trong tay. Tháng chưa nhập thì ẩn số nhỏ và nhãn "đáy", để không hiện số âm vô nghĩa.
 - Số tiền hiển thị nhóm 3 chữ số ngăn bằng dấu cách: `3 101 000`.
-- Dự báo chi tiêu cuối tháng chỉ hiện từ ngày 7 trở đi; trước đó chia cho số ngày quá nhỏ nên vô nghĩa.
 
 ## Trước khi push
 
-Kiểm thử thật, đừng đoán. Chạy app bằng jsdom, giả lập `window.Sync` rồi nạp dữ liệu qua `window.nhanDuLieu(...)`:
+Kiểm thử thật, đừng đoán. Máy hiện không có Node: dựng một trang thử (python http.server) với bản sao `app.js`, `app.css` và `window.Sync` giả ghi lại các lần lưu, rồi mở trong trình duyệt; class Tailwind mới phải kiểm có sẵn trong `app.css`. Có Node thì chạy bằng jsdom, giả lập `window.Sync` rồi nạp dữ liệu qua `window.nhanDuLieu(...)`:
 
 ```js
 new Function("React","ReactDOM","window","document","localStorage","console",
