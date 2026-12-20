@@ -30,7 +30,7 @@ Cấu trúc hiện tại (`DATA_VERSION = 7`):
 Từ v7 app **không còn dùng** `chi`, `dungHanMuc`, `boUocTinh`, `thuTu`, `congDon` (đã bỏ ghi chi tiêu chi tiết, kéo thả, nút cộng dồn), nhưng vẫn giữ nguyên các trường này khi lưu.
 - `paid["thang|id"]`: `"YYYY-MM-DD"` = ngày trả thật; `true` = dấu cũ, coi như trả đúng hạn.
 - `hanMuc[thang]` giờ là **chi sinh hoạt dự kiến** của tháng; tháng không đặt dùng số của tháng gần nhất trước đó (`chiSinhHoat`), trừ đều mỗi ngày.
-- `nguon[i].xoay = {han, phi, ky}`: hạn mức xoay được, phí % mỗi kỳ, số ngày một kỳ. Không có hoặc `han = 0` thì không dùng để gợi ý.
+- `nguon[i].xoay = {han, phi, ky, toiThieu}`: **tổng** hạn mức, phí % mỗi kỳ, số ngày một kỳ, mức vay tối thiểu. `han = 0` thì không dùng. App tự trừ khỏi hạn mức các khoản nợ chưa trả có tên hoặc nguồn chứa tên nguồn (`thuocNguon`), trả kỳ nào trống lại kỳ đó. `toiThieu > 0` là khoản vay (vay tròn, trả cả gốc và phí khi hết kỳ, mỗi lúc một khoản); `0` là thẻ, ví (dùng bao nhiêu cũng được, trả cuối kỳ).
 
 Đổi cấu trúc thì **tăng `DATA_VERSION` và bổ sung hàm `nangCap`** để bản cũ tự nâng cấp. Không bao giờ làm mất trường cũ.
 
@@ -47,7 +47,7 @@ Từ v7 app **không còn dùng** `chi`, `dungHanMuc`, `boUocTinh`, `thuTu`, `co
 
 - **Tab Tháng này chỉ tính trong tháng**: bắt đầu từ `duDau[thang]` hoặc 0. **Tab Tổng quan luôn nối tiếp** (`duBao`): đi từng ngày từ số dư thật mới nhất (`soDuThat` gần nhất, tháng <= hiện tại), ra số dư cuối từng tháng, đáy thấp nhất và tháng hết âm. Tháng chưa có số dư thật nào thì tính từ 0 đầu tháng hiện tại.
 - Khoản nợ tick với ngày trả: ngày trả trong tháng đến hạn thì dời về đúng ngày đó; trả ở tháng trước thì hiện dòng "trả trước" ở tháng trả và tháng đến hạn không trừ nữa. Dấu cũ `true` của tháng hiện tại mà hạn sau hôm nay thì đặt vào hôm nay.
-- Gợi ý xoay (`moPhongXoay`): rút nguồn rẻ trước (phí quy theo ngày), thu phí trọn kỳ ngay khi rút và mỗi khi qua thêm một kỳ, giữ tiền tới ngày cuối kỳ mới trả, trả nguồn đắt trước. "Cần thêm X/tháng" tìm nhị phân, làm tròn lên 100 000.
+- Gợi ý xoay (`moPhongXoay`): dùng nguồn rẻ trước (phí quy theo ngày). Mỗi lần rút đủ cho 14 ngày tới, mỗi lần trả vẫn giữ đủ tiền cho 30 ngày tới, để không rút lẻ từng ngày hay trả rồi rút lại. Thẻ, ví thu phí trọn kỳ khi rút và mỗi khi qua thêm một kỳ, trả cuối kỳ, nguồn đắt trước. Kết quả gồm danh sách việc `viec` (rút, vay, trả, phí theo ngày), hiện ở Gợi ý xoay và chèn vào lịch tháng (dòng `loai: "xoay"`, có tính vào số dư chạy). "Cần thêm X/tháng" tìm nhị phân, làm tròn lên 100 000.
 - `duDau[thang]` là số dư đầu tháng, nhập tay hoặc suy ra từ số dư thật. Số dư thật nhập ở tháng hiện tại: `duDau = số thật - các khoản đã xảy ra` (thu và chi có ngày <= hôm nay, nợ đã tick đã trả; hóa đơn thẻ dự kiến không tính), **cộng ngược** các khoản của tháng sau mang dấu cũ `true` (dấu có ngày thì đã nằm trong lịch tháng trả nên không cần; tiền đã ra khỏi tài khoản, nhưng tháng sau vẫn trừ lại khoản đó, nên nếu không cộng ngược sẽ trừ hai lần). Kết quả được **đóng băng** vào `duDau`, `soDuThat[thang] = {so, ngay}` chỉ để hiển thị. Nhập tay `duDau` thì xóa `soDuThat` của tháng đó.
 - `ov[thang]` trên khoản nợ hoặc khoản thu = số tiền riêng cho đúng tháng đó.
 - Ngày 29–31 rơi vào tháng ngắn hơn thì dồn về ngày cuối tháng (`ngayThuc`).
