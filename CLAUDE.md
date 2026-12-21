@@ -30,7 +30,7 @@ Cấu trúc hiện tại (`DATA_VERSION = 7`):
 Từ v7 app **không còn dùng** `chi`, `dungHanMuc`, `boUocTinh`, `thuTu`, `congDon` (đã bỏ ghi chi tiêu chi tiết, kéo thả, nút cộng dồn), nhưng vẫn giữ nguyên các trường này khi lưu.
 - `paid["thang|id"]`: `"YYYY-MM-DD"` = ngày trả thật; `true` = dấu cũ, coi như trả đúng hạn.
 - `hanMuc[thang]` giờ là **chi sinh hoạt dự kiến** của tháng; tháng không đặt dùng số của tháng gần nhất trước đó (`chiSinhHoat`), trừ đều mỗi ngày.
-- `nguon[i].xoay = {han, phi, ky, toiThieu}`: **tổng** hạn mức, phí % mỗi kỳ, số ngày một kỳ, mức vay tối thiểu. `han = 0` thì không dùng. App tự trừ khỏi hạn mức các khoản nợ chưa trả có tên hoặc nguồn chứa tên nguồn (`thuocNguon`), trả kỳ nào trống lại kỳ đó. `toiThieu > 0` là khoản vay (vay tròn, trả cả gốc và phí khi hết kỳ, mỗi lúc một khoản); `0` là thẻ, ví (dùng bao nhiêu cũng được, trả cuối kỳ).
+- `nguon[i].xoay = {han, phi, ky, toiThieu}`: **tổng** hạn mức, phí % mỗi kỳ, số ngày một kỳ, mức vay tối thiểu. `han = 0` thì không dùng. App tự trừ khỏi hạn mức các khoản nợ chưa trả có tên hoặc nguồn chứa tên nguồn (`thuocNguon`), trả kỳ nào trống lại kỳ đó. `toiThieu > 0` là khoản vay (vay tròn, trả cả gốc và phí khi hết kỳ, mỗi lúc một khoản); `0` là thẻ, ví (dùng bao nhiêu cũng được, trả cuối kỳ). `xoay.chiSH = true` (chỉ thẻ, ví): từ hôm nay chi sinh hoạt trả bằng nguồn này **không phí**, giữ hạn mức, và trả lại vào `ngayHoaDon` (mặc định 15) tháng sau (việc `loai: "tsh"`). Chỉ nguồn đầu tiên có bật được dùng.
 
 Đổi cấu trúc thì **tăng `DATA_VERSION` và bổ sung hàm `nangCap`** để bản cũ tự nâng cấp. Không bao giờ làm mất trường cũ.
 
