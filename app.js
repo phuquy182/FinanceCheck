@@ -157,7 +157,9 @@ const layNguonXoay = nguon => nguon.filter(n => n.xoay && +n.xoay.han > 0).map(n
   phiNgay: (+n.xoay.phi || 0) / 100 / Math.max(1, +n.xoay.ky || 30),
   // Thẻ, ví trả thẳng chi sinh hoạt (ăn uống...) không mất phí, trả lại vào ngày hóa đơn tháng sau
   chiSH: !!n.xoay.chiSH && !(+n.xoay.toiThieu > 0),
-  ngayHD: Math.min(31, Math.max(1, +n.ngayHoaDon || 15))
+  ngayHD: Math.min(31, Math.max(1, +n.ngayHoaDon || 15)),
+  // Cho đổi hóa đơn sang trả góp: phí mỗi tháng (tỷ lệ), 0 = không
+  gop: n.xoay.doiGop && !(+n.xoay.toiThieu > 0) ? Math.max(0, n.xoay.phiGop === undefined || n.xoay.phiGop === "" ? 0.03 : +n.xoay.phiGop / 100) : 0
 })).sort((a, b) => a.phiNgay - b.phiNgay);
 // Khoản nợ thuộc nguồn nào: tên hoặc nguồn của khoản có chứa tên nguồn (vd "Hóa đơn MoMo" thuộc "MoMo")
 const thuocNguon = (goc, ten) => {
@@ -184,6 +186,14 @@ const moTaViec = (v, n) => v.loai === "vay" ? {
   ten: `Trả ${n.ten}`,
   phu: "Gợi ý xoay",
   tien: -v.so
+} : v.loai === "doi" ? {
+  ten: `Đổi ${n.ten} sang trả góp`,
+  phu: `Gợi ý xoay · ${fmt(v.so)} · ${v.ky} kỳ · mỗi kỳ ${fmt(v.moiKy)}`,
+  tien: v.so - v.moiKy
+} : v.loai === "gop" ? {
+  ten: `Góp ${n.ten}`,
+  phu: "Gợi ý xoay · kỳ góp của các lần đổi gợi ý",
+  tien: -v.so
 } : v.loai === "tsh" ? {
   ten: `Trả ${n.ten}`,
   phu: `Gợi ý xoay · chi sinh hoạt ${v.thang.map(shortMonth).join(", ")}`,
@@ -197,8 +207,9 @@ const moTaViec = (v, n) => v.loai === "vay" ? {
 /* Mô phỏng xoay vòng trên dòng tiền dự báo từng ngày.
    Hạn mức còn trống = tổng hạn mức - các khoản nợ cùng nguồn chưa đến ngày trả - số đang xoay.
    Thiếu tiền thì dùng nguồn rẻ nhất còn trống; thẻ, ví có tiền thì trả vào cuối kỳ, nguồn đắt trước; khoản vay trả đúng hạn.
-   them > 0: cộng thêm số đó vào ngày 05 mỗi tháng, từ tuThang đến denThang (để tính cần thêm bao nhiêu). */
-function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null) {
+   them > 0: cộng thêm số đó vào ngày 05 mỗi tháng, từ tuThang đến denThang (để tính cần thêm bao nhiêu).
+   chonGop: { "k|d|i": số kỳ } = đổi phần đổi được của nguồn i ngày đó sang trả góp (xem diem để biết các điểm đổi được). */
+function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null, chonGop = {}) {
   let cash = duBao.dau;
   const S = ds.map(() => 0),
     phi = ds.map(() => 0),
@@ -218,6 +229,11 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null) {
     shTu = null;
   const shCho = {},
     shDung = {};
+  // Đổi hóa đơn sang trả góp (nguồn có gop): kỳ 1 trả ngay trong hóa đơn đó, các kỳ sau vào ngày hóa đơn từng tháng.
+  // Mỗi kỳ = số đổi / số kỳ + phí % mỗi tháng x số đổi. Các kỳ chưa trả giữ hạn mức.
+  const gopLich = ds.map(() => []),
+    gopGiu = ds.map(() => 0),
+    diem = [];
   let hut = 0,
     hutK = null,
     hutD = 0,
@@ -299,6 +315,7 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null) {
         if (f > 0) ghi(k, d, i, "phi", f);
       }
     });
+    let tshHom = 0;
     if (shI >= 0) {
       const n = ds[shI];
       if (d === Math.min(n.ngayHD, soNgayThang(k))) {
@@ -313,13 +330,14 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null) {
         if (tra > 0) {
           cash -= tra;
           SH -= tra;
+          tshHom = tra;
           ghi(k, d, shI, "tsh", tra, {
             thang: ts.sort()
           });
         }
       }
       if (ngayThu >= (n.shTu || 0)) {
-        const a = Math.min(duBao.ngay[ngayThu].sh || 0, Math.max(0, n.han - giu[shI] - S[shI] - SH));
+        const a = Math.min(duBao.ngay[ngayThu].sh || 0, Math.max(0, n.han - giu[shI] - S[shI] - SH - gopGiu[shI]));
         if (a > 0) {
           cash += a;
           SH += a;
@@ -332,10 +350,49 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null) {
         }
       }
     }
+    ds.forEach((n, i) => {
+      if (!n.gop) return;
+      // Các kỳ góp của những lần đổi trước: trả vào ngày hóa đơn các tháng sau
+      if (d === Math.min(n.ngayHD, soNgayThang(k)) && gopLich[i].length) {
+        let tong = 0;
+        gopLich[i].forEach(g => {
+          if (g.tu === k || g.con <= 0) return;
+          tong += g.Y;
+          g.con--;
+        });
+        gopLich[i] = gopLich[i].filter(g => g.con > 0);
+        if (tong > 0) {
+          cash -= tong;
+          gopGiu[i] -= tong;
+          ghi(k, d, i, "gop", tong);
+        }
+      }
+      // Phần đổi được hôm nay: hóa đơn 1 kỳ của nguồn đến hạn hôm nay, cộng chi sinh hoạt vừa trả lại
+      const X = (n.doiNgay && n.doiNgay[kh] || 0) + (i === shI ? tshHom : 0);
+      if (X < 1e5) return; // MoMo: hóa đơn tối thiểu 100 000đ
+      const khoa = `${kh}|${i}`;
+      diem.push(khoa);
+      const N = chonGop[khoa] || 0;
+      if (!N) return;
+      const Y = X * (1 / N + n.gop);
+      if (n.han - giu[i] - S[i] - (i === shI ? SH : 0) - gopGiu[i] < (N - 1) * Y) return; // dư nợ + phí phải trong hạn mức
+      cash += X - Y;
+      gopGiu[i] += (N - 1) * Y;
+      gopLich[i].push({
+        tu: k,
+        con: N - 1,
+        Y
+      });
+      phi[i] += X * n.gop * N;
+      ghi(k, d, i, "doi", X, {
+        ky: N,
+        moiKy: Y
+      });
+    });
     const canDu = cash < 0 ? -(cash + nhinTruoc(ngayThu, 14)) : 0;
     if (cash < 0) ds.forEach((n, i) => {
       if (cash >= 0) return;
-      const con = n.han - giu[i] - S[i] - (i === shI ? SH : 0);
+      const con = n.han - giu[i] - S[i] - (i === shI ? SH : 0) - gopGiu[i];
       const can = Math.max(-cash, canDu);
       if (n.toiThieu) {
         if (vay[i]) return;
@@ -416,9 +473,17 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null) {
     conNo: S,
     shI,
     shTu,
-    shDung
+    shDung,
+    diem
   };
 }
+// So hai kết quả mô phỏng: ít hụt hơn (làm tròn nghìn) thì tốt hơn, bằng nhau thì ít phí hơn
+const phiCua = r => r.phi.reduce((s, x) => s + x, 0);
+const totHon = (a, b) => {
+  const ha = Math.round(a.hut / 1000),
+    hb = Math.round(b.hut / 1000);
+  return ha !== hb ? ha > hb : phiCua(a) < phiCua(b) - 1000;
+};
 function nangCap(s) {
   if (!s || typeof s !== "object") return null;
   const v = s.v || 1;
@@ -513,6 +578,7 @@ function App() {
   const [themMo, setThemMo] = useState(false);
   const [chonTra, setChonTra] = useState(null);
   const [daLam, setDaLam] = useState(null);
+  const [doiGop, setDoiGop] = useState(null);
   const noiDungRef = useRef("");
 
   /* ---------- nối với lớp đồng bộ ---------- */
@@ -837,6 +903,7 @@ function App() {
     nguon.forEach(n => {
       if (!n.xoay) return;
       const theoNgay = {},
+        doiNgay = {},
         tenKhoan = new Set();
       let tong = 0,
         homNay = 0;
@@ -848,11 +915,14 @@ function App() {
         if (diffM(NAY.key, k) > 0 || k === NAY.key && it.day >= NAY.ngay) {
           homNay += so;
           tenKhoan.add(it.goc.name);
+          // Hóa đơn 1 kỳ chưa trả là phần đổi được trả góp
+          if (it.loai === "no" && !it.daTra && +it.goc.periods === 1) doiNgay[`${k}|${it.day}`] = (doiNgay[`${k}|${it.day}`] || 0) + so;
         }
       }));
       giuNgay[n.id] = {
         giu: theoNgay,
-        giuDau: tong
+        giuDau: tong,
+        doiNgay
       };
       giuHomNay[n.id] = {
         so: homNay,
@@ -870,17 +940,34 @@ function App() {
       kq: null,
       giu: giuHomNay
     };
-    const kq = moPhongXoay(duBao, ds);
+    // Đổi trả góp: xét lần lượt từng điểm đổi được theo ngày, thử 3, 6, 9, 12 kỳ, giữ cách tốt nhất (ít hụt, rồi ít phí)
+    let chon = {},
+      kq = moPhongXoay(duBao, ds);
+    if (ds.some(n => n.gop)) kq.diem.slice().forEach(c => {
+      [3, 6, 9, 12].forEach(N => {
+        const r = moPhongXoay(duBao, ds, 0, null, null, {
+          ...chon,
+          [c]: N
+        });
+        if (totHon(r, kq)) {
+          kq = r;
+          chon = {
+            ...chon,
+            [c]: N
+          };
+        }
+      });
+    });
     let canThem = 0,
       tu = addM(NAY.key, 1),
       den = kq.hutCuoi;
     if (kq.hut < -1 && den && diffM(tu, den) >= 0) {
       let lo = 0,
         hi = -kq.hut + 1e6;
-      if (moPhongXoay(duBao, ds, hi, tu, den).hut < -1) hi = -kq.hut * 3 + 1e6;
+      if (moPhongXoay(duBao, ds, hi, tu, den, chon).hut < -1) hi = -kq.hut * 3 + 1e6;
       for (let i = 0; i < 25; i++) {
         const mid = (lo + hi) / 2;
-        if (moPhongXoay(duBao, ds, mid, tu, den).hut >= -1) hi = mid;else lo = mid;
+        if (moPhongXoay(duBao, ds, mid, tu, den, chon).hut >= -1) hi = mid;else lo = mid;
       }
       canThem = Math.ceil(hi / 100000) * 100000;
     }
@@ -1113,6 +1200,53 @@ function App() {
     if (soDu !== "" && soDu !== undefined) datSoDuThat(soDu);
     setDaLam(null);
   };
+  /* Đã đổi hóa đơn sang trả góp: giảm (hoặc xóa) các hóa đơn 1 kỳ cùng nguồn đến hạn đúng ngày đó, thêm khoản góp N kỳ.
+     Phần đổi lớn hơn hóa đơn đã ghi (vd. gồm chi sinh hoạt ước tính) thì chỉ thêm khoản góp. */
+  const ghiDoiGop = ({
+    n,
+    so,
+    ky,
+    moiKy,
+    k,
+    d
+  }) => {
+    setDebts(l => {
+      let con = +so;
+      const ra = [];
+      l.forEach(x => {
+        const o = debtInMonth(x, k);
+        if (con > 0 && o && +x.periods === 1 && thuocNguon(x, n.ten) && ngayThuc(x.day, k) === d && !paid[`${k}|${x.id}`]) {
+          const bot = Math.min(con, o.amount);
+          con -= bot;
+          if (o.amount - bot >= 1) {
+            const ov = {
+              ...(x.ov || {})
+            };
+            delete ov[k];
+            ra.push({
+              ...x,
+              amount: o.amount - bot,
+              ov
+            });
+          }
+          return;
+        }
+        ra.push(x);
+      });
+      ra.push({
+        id: `u${Date.now()}`,
+        name: `${n.ten} góp ${shortMonth(addM(k, -1))} (${ky} kỳ)`,
+        source: n.ten,
+        amount: +moiKy,
+        periods: +ky,
+        day: d,
+        start: k,
+        ov: {}
+      });
+      return ra;
+    });
+    setDoiGop(null);
+  };
   const datChiThang = v => setHanMuc(e => {
     const n = {
       ...e
@@ -1215,11 +1349,38 @@ function App() {
     sxThang: sxThang,
     shNguon: xoay.kq && xoay.kq.shI >= 0 && Object.keys(xoay.kq.shDung).some(kh => kh.startsWith(month + "|")) ? xoay.ds[xoay.kq.shI] : null,
     timeline: timeline,
-    moDaLam: it => setDaLam({
+    moDaLam: it => it.viec.loai === "doi" ? setDoiGop({
+      n: it.nguonXoay,
+      so: Math.round(it.viec.so),
+      ky: it.viec.ky,
+      k: it.viec.k,
+      d: it.viec.d
+    }) : setDaLam({
       v: it.viec,
       n: it.nguonXoay,
       goc: nguon.find(x => x.id === it.nguonXoay.id) || {}
     }),
+    dsGop: xoay.ds.filter(n => n.gop),
+    moDoiGop: (n, so, k, d) => {
+      const v = xoay.kq && xoay.kq.viec.find(x => x.loai === "doi" && x.k === k && x.d === d && xoay.ds[x.i].id === n.id);
+      setDoiGop({
+        n,
+        so,
+        ky: v ? v.ky : 9,
+        k,
+        d
+      });
+    },
+    ghiHoaDon: (n, so, k, d) => setDebts(l => [...l, {
+      id: `u${Date.now()}`,
+      name: `Hóa đơn ${n.ten} ${shortMonth(addM(k, -1))}`,
+      source: n.ten,
+      amount: +so,
+      periods: 1,
+      day: d,
+      start: k,
+      ov: {}
+    }]),
     duDauNhap: duDau[month],
     xoaDuDau: xoaDuDau,
     soDuThat: thatThang,
@@ -1277,6 +1438,10 @@ function App() {
         loai
       });
     }
+  }), doiGop && /*#__PURE__*/React.createElement(GhiDoiGop, {
+    doiGop: doiGop,
+    onClose: () => setDoiGop(null),
+    onLuu: ghiDoiGop
   }), daLam && /*#__PURE__*/React.createElement(GhiDaLam, {
     daLam: daLam,
     NAY: NAY,
@@ -1408,6 +1573,9 @@ function TabThang({
   shNguon,
   timeline,
   moDaLam,
+  dsGop = [],
+  moDoiGop,
+  ghiHoaDon,
   duDauNhap,
   xoaDuDau,
   soDuThat,
@@ -1423,10 +1591,14 @@ function TabThang({
   const coNhapTay = duDauNhap !== undefined && duDauNhap !== "";
   const [chon, setChon] = useState(null);
   const [tienRieng, setTienRieng] = useState("");
+  const [hdSo, setHdSo] = useState("");
   const moBang = it => {
     setTienRieng(Math.abs(it.tien));
+    setHdSo("");
     setChon(it);
   };
+  // Khoản nợ của nguồn cho đổi trả góp: 1 kỳ thì đổi được, nhiều kỳ (hóa đơn góp) thì ghi thêm phần đổi được
+  const nguonGop = chon && chon.loai === "no" && !chon.daTra ? dsGop.find(n => thuocNguon(chon.goc, n.ten)) : null;
   const laThangNay = month === NAY.key;
   const coChiRieng = chiRieng !== undefined && chiRieng !== "";
   const coSoDu = !!(soDuThat || sxThang);
@@ -1561,7 +1733,7 @@ function TabThang({
       className: `font-semibold tabular-nums ${it.loai === "thu" ? "text-emerald-500" : it.daTra && it.loai === "no" ? "text-slate-300" : it.loai === "truoc" ? "text-sky-600 text-sm" : it.loai === "xoay" ? "text-violet-600 text-sm" : "text-slate-700"}`
     }, it.tien > 0 ? "+" : "", fmt(it.tien)), coSoDu && !mo && /*#__PURE__*/React.createElement("div", {
       className: `text-xs tabular-nums ${it.bal < 0 ? "text-rose-400" : "text-slate-400"}`
-    }, fmt(it.bal))), it.loai === "xoay" && (it.viec.loai === "vay" || it.viec.loai === "rut") && /*#__PURE__*/React.createElement("button", {
+    }, fmt(it.bal))), it.loai === "xoay" && (it.viec.loai === "vay" || it.viec.loai === "rut" || it.viec.loai === "doi") && /*#__PURE__*/React.createElement("button", {
       onClick: () => moDaLam(it),
       className: "px-2 py-1 shrink-0 rounded-lg bg-violet-100 text-violet-800 text-xs font-medium hover:bg-violet-200"
     }, "Đã làm"), (it.loai === "no" || it.loai === "truoc") && /*#__PURE__*/React.createElement("button", {
@@ -1603,9 +1775,33 @@ function TabThang({
       setChon(null);
     },
     className: "mt-2 text-xs text-amber-700 underline hover:text-rose-600"
-  }, "Bỏ số riêng, dùng lại mức chung ", fmt(chon.goc.amount))), /*#__PURE__*/React.createElement("div", {
+  }, "Bỏ số riêng, dùng lại mức chung ", fmt(chon.goc.amount))), nguonGop && +chon.goc.periods > 1 && /*#__PURE__*/React.createElement("div", {
+    className: "mt-3 bg-violet-50 border border-violet-300 rounded-xl p-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-violet-800 mb-2"
+  }, "Hóa đơn ", nguonGop.ten, " kỳ này có phần tiêu mới đổi được trả góp? Nhập số ", nguonGop.ten, " báo để app gợi ý đổi mấy kỳ."), /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center gap-2"
+  }, /*#__PURE__*/React.createElement(NumInput, {
+    value: hdSo,
+    onChange: setHdSo,
+    placeholder: "phần đổi được",
+    className: "flex-1 min-w-0 text-right tabular-nums font-semibold bg-white border border-violet-300 rounded-lg px-2 py-1.5 outline-none focus:border-violet-300"
+  }), /*#__PURE__*/React.createElement("button", {
+    onClick: () => {
+      ghiHoaDon(nguonGop, hdSo, month, chon.han);
+      setChon(null);
+    },
+    disabled: !(+hdSo >= 1e5),
+    className: "px-3 py-1.5 rounded-lg bg-violet-200 text-violet-800 text-sm font-medium disabled:opacity-30 shrink-0"
+  }, "Thêm"))), /*#__PURE__*/React.createElement("div", {
     className: "mt-4 space-y-2"
-  }, /*#__PURE__*/React.createElement("button", {
+  }, nguonGop && +chon.goc.periods === 1 && /*#__PURE__*/React.createElement("button", {
+    onClick: () => {
+      moDoiGop(nguonGop, Math.abs(chon.tien), month, chon.day);
+      setChon(null);
+    },
+    className: "w-full py-3 rounded-xl bg-violet-300 text-violet-900 font-medium hover:bg-violet-400"
+  }, "Đổi trả góp"), /*#__PURE__*/React.createElement("button", {
     onClick: () => {
       moSua(chon.loai, chon.goc);
       setChon(null);
@@ -1835,7 +2031,8 @@ function GoiYXoay({
   const tongPhi = kq.phi.reduce((s, x) => s + x, 0);
   // Việc từ hôm nay trở đi, nhóm theo tháng; mặc định hiện 3 tháng đầu
   const nhom = [];
-  kq.viec.filter(v => diffM(NAY.key, v.k) > 0 || v.k === NAY.key && v.d >= NAY.ngay).forEach(v => {
+  // Kỳ góp của các lần đổi gợi ý chỉ hiện trong lịch tháng, không lặp lại ở đây
+  kq.viec.filter(v => v.loai !== "gop" && (diffM(NAY.key, v.k) > 0 || v.k === NAY.key && v.d >= NAY.ngay)).forEach(v => {
     const g = nhom[nhom.length - 1];
     if (g && g.k === v.k) g.ds.push(v);else nhom.push({
       k: v.k,
@@ -1859,7 +2056,10 @@ function GoiYXoay({
     className: "text-xs text-slate-500"
   }, /*#__PURE__*/React.createElement("b", {
     className: "text-slate-700"
-  }, n.ten), ": ", kq.dau[i] ? `từ ${ngayNgan(kq.dau[i].k, kq.dau[i].d)} · cao nhất ${fmt(kq.cao[i].so)} · ${kq.het[i] ? `xong ${ngayNgan(kq.het[i].k, kq.het[i].d)}` : "chưa xong trong kỳ dự báo"} · phí ${fmt(kq.phi[i])}` : kq.shI === i ? "chỉ dùng trả chi sinh hoạt" : "không cần dùng", kq.shI === i && kq.shTu && ` · trả chi sinh hoạt từ ${ngayNgan(kq.shTu.k, kq.shTu.d)}, không phí, trả lại ngày ${n.ngayHD} hằng tháng`))), hien.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, n.ten), ": ", kq.dau[i] ? `từ ${ngayNgan(kq.dau[i].k, kq.dau[i].d)} · cao nhất ${fmt(kq.cao[i].so)} · ${kq.het[i] ? `xong ${ngayNgan(kq.het[i].k, kq.het[i].d)}` : "chưa xong trong kỳ dự báo"} · phí ${fmt(kq.phi[i])}` : kq.shI === i ? "chỉ dùng trả chi sinh hoạt" : "không cần dùng", kq.shI === i && kq.shTu && ` · trả chi sinh hoạt từ ${ngayNgan(kq.shTu.k, kq.shTu.d)}, không phí, trả lại ngày ${n.ngayHD} hằng tháng`, (() => {
+    const dd = kq.viec.filter(v => v.loai === "doi" && v.i === i);
+    return dd.length ? ` · đổi trả góp ${dd.length} lần, phí đổi ${fmt(dd.reduce((s, v) => s + v.so * n.gop * v.ky, 0))} (đã gồm trong phí)` : "";
+  })()))), hien.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "border-t border-slate-100 pt-2 space-y-2"
   }, /*#__PURE__*/React.createElement("div", {
     className: "font-medium text-slate-700"
@@ -1889,6 +2089,93 @@ function GoiYXoay({
   }, heT ? "Thu gọn" : `Xem thêm ${nhom.length - 3} tháng`)), /*#__PURE__*/React.createElement("p", {
     className: "text-[11px] text-slate-400"
   }, "Dấu + là tiền vào tay, số âm là tiền trả lại. Các việc này hiện thành dòng tím trong lịch từng tháng; làm thật rồi thì bấm Đã làm ở đó để ghi khoản phải trả. Trả đủ đúng hạn từng kỳ để không bị ghi nợ xấu."));
+}
+
+/* Đổi hóa đơn sang trả góp: chọn số tiền, số kỳ; mỗi kỳ tự tính (số / kỳ + phí tháng x số), sửa được cho khớp app nguồn.
+   Kỳ 1 trả ngay trong hóa đơn đó. Lưu: giảm hóa đơn 1 kỳ, thêm khoản góp. */
+function GhiDoiGop({
+  doiGop,
+  onClose,
+  onLuu
+}) {
+  const {
+    n,
+    k
+  } = doiGop;
+  const [so, setSo] = useState(doiGop.so);
+  const [ky, setKy] = useState(doiGop.ky);
+  const [moiKyTay, setMoiKyTay] = useState("");
+  const [han, setHan] = useState({
+    k: doiGop.k,
+    d: doiGop.d
+  });
+  const moiKy = moiKyTay !== "" ? +moiKyTay : Math.round(+so * (1 / ky + n.gop));
+  const ok = +so >= 1e5 && moiKy > 0;
+  return /*#__PURE__*/React.createElement(Sheet, {
+    onClose: onClose
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "text-lg font-semibold text-slate-800"
+  }, "Đổi hóa đơn ", n.ten, " sang trả góp"), /*#__PURE__*/React.createElement("p", {
+    className: "text-sm text-slate-500 mt-1"
+  }, "Hóa đơn hạn ", ngayNgan(k, doiGop.d), ". Kỳ 1 trả ngay trong hóa đơn này. Phí ", String(Math.round(n.gop * 1000) / 10).replace(".", ","), "% mỗi tháng trên số đổi."), /*#__PURE__*/React.createElement("div", {
+    className: "mt-4 space-y-2.5"
+  }, /*#__PURE__*/React.createElement(Truong, {
+    nhan: "Số đổi"
+  }, /*#__PURE__*/React.createElement(NumInput, {
+    value: so,
+    onChange: v => {
+      setSo(v);
+      setMoiKyTay("");
+    },
+    className: `${inp} text-right tabular-nums font-semibold`
+  })), /*#__PURE__*/React.createElement(Truong, {
+    nhan: "Số kỳ"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-2"
+  }, [3, 6, 9, 12].map(N => /*#__PURE__*/React.createElement("button", {
+    key: N,
+    type: "button",
+    onClick: () => {
+      setKy(N);
+      setMoiKyTay("");
+    },
+    className: `flex-1 py-2 rounded-xl text-sm font-medium ${ky === N ? "bg-violet-300 text-violet-900" : "bg-slate-100 text-slate-600"}`
+  }, N, " kỳ", N === doiGop.ky ? " ★" : "")))), /*#__PURE__*/React.createElement(Truong, {
+    nhan: `Mỗi kỳ (tổng phí ${fmt(Math.max(0, moiKy * ky - +so))})`
+  }, /*#__PURE__*/React.createElement(NumInput, {
+    value: moiKy,
+    onChange: setMoiKyTay,
+    className: `${inp} text-right tabular-nums`
+  })), /*#__PURE__*/React.createElement(ChonNgay, {
+    nhan: "Kỳ 1 trả ngày",
+    value: han.d,
+    onPick: d => setHan(h => ({
+      ...h,
+      d
+    })),
+    doiThang: m => setHan(h => ({
+      ...h,
+      k: m
+    })),
+    tone: "violet",
+    month: han.k
+  }), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-400"
+  }, "★ là số kỳ app gợi ý. Đổi xong trong ", n.ten, " thì sửa số mỗi kỳ cho đúng rồi Lưu.")), /*#__PURE__*/React.createElement("button", {
+    onClick: () => ok && onLuu({
+      n,
+      so: +so,
+      ky,
+      moiKy,
+      k: han.k,
+      d: han.d
+    }),
+    disabled: !ok,
+    className: "mt-4 w-full py-2.5 rounded-xl bg-violet-300 text-violet-900 font-medium disabled:opacity-30 hover:bg-violet-400"
+  }, "Lưu"), /*#__PURE__*/React.createElement("button", {
+    onClick: onClose,
+    className: "mt-2 w-full py-2.5 rounded-xl bg-slate-100 text-slate-600 font-medium"
+  }, "Hủy"));
 }
 
 /* Ghi một việc xoay đã làm thật: tạo khoản nợ phải trả lại nguồn, nhập lại số dư thật.
@@ -2108,6 +2395,24 @@ function QuanLyNguon({
       max: "31",
       value: n.ngayHoaDon || 15,
       onChange: e => doiNgayHD(n.id, Math.min(31, Math.max(1, +e.target.value || 15))),
+      className: `w-14 text-right tabular-nums ${o}`
+    }))), hienO && !(+x.toiThieu > 0) && /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center gap-2 text-xs text-slate-500"
+    }, /*#__PURE__*/React.createElement("label", {
+      className: "flex-1 min-w-0 flex items-center gap-2"
+    }, /*#__PURE__*/React.createElement("input", {
+      type: "checkbox",
+      checked: !!x.doiGop,
+      onChange: e => doiXoay(n.id, "doiGop", e.target.checked),
+      className: "w-4 h-4 accent-emerald-400 shrink-0"
+    }), "Cho đổi hóa đơn sang trả góp (3, 6, 9, 12 kỳ)"), x.doiGop && /*#__PURE__*/React.createElement(React.Fragment, null, "phí %/tháng", /*#__PURE__*/React.createElement("input", {
+      type: "text",
+      inputMode: "decimal",
+      value: x.phiGop === undefined ? "3" : String(x.phiGop).replace(".", ","),
+      onChange: e => {
+        const t = soThapPhan(e.target.value);
+        doiXoay(n.id, "phiGop", t === "" ? 0 : t.endsWith(".") ? t : +t);
+      },
       className: `w-14 text-right tabular-nums ${o}`
     }))), +x.han > 0 && g && g.so > 0 && /*#__PURE__*/React.createElement("p", {
       className: "text-xs text-slate-400"
