@@ -45,13 +45,17 @@ Từ v7 app **không còn dùng** `chi`, `dungHanMuc`, `boUocTinh`, `thuTu`, `co
 
 ## Quy ước tính toán
 
-- **Tab Tháng này chỉ tính trong tháng**: bắt đầu từ `duDau[thang]` hoặc 0. **Tab Tổng quan luôn nối tiếp** (`duBao`): đi từng ngày từ số dư thật mới nhất (`soDuThat` gần nhất, tháng <= hiện tại), ra số dư cuối từng tháng, đáy thấp nhất và tháng hết âm. Tháng chưa có số dư thật nào thì tính từ 0 đầu tháng hiện tại.
+- **Dự báo** (`duBao`): đi từng ngày từ số dư thật mới nhất (`soDuThat` gần nhất, tháng <= hiện tại). Chưa có số dư thật nào thì tính từ 0 đầu tháng hiện tại. **`sauXoay`** = `duBao` cộng các việc xoay gợi ý, ra đầu, cuối, đáy từng tháng; đây là **số chính ở cả hai tab** (Cuối tháng, khung đáy, số nhỏ trong lịch, Tiền thấp nhất, Hết âm từ, danh sách tháng). Số chưa xoay chỉ ghi kèm để tham khảo.
+- **Tab Tháng này**: tháng từ mốc số dư thật trở đi bắt đầu từ `sauXoay.thang[k].dau` (nối tiếp), nên số nhỏ dưới mỗi dòng hiện cho mọi tháng đó. Tháng cũ hơn mốc chỉ tính trong tháng, từ `duDau[thang]` hoặc 0. "Dư trong tháng" luôn chỉ tính trong tháng. Cùng ngày: dòng xoay có tiền vào đứng đầu, dòng trả hoặc phí xoay đứng cuối.
+- Khoản nợ đã qua hạn mà chưa tick hiện nhãn "quá hạn, đã trả chưa?". `NAY` tự cập nhật khi mở lại app.
+- **Đã làm** (dòng xoay rút, vay): mở `GhiDaLam`, tạo khoản nợ 1 kỳ `source = tên nguồn` (tự giữ hạn mức của nguồn): vay thì trả gốc + phí sau một kỳ; thẻ, ví thì trả vào `ngayHoaDon` tháng sau nếu nguồn có, không thì sau một kỳ. Ngày làm = ngày gợi ý nếu đã qua, không thì hôm nay. Có ô nhập lại số dư thật (`datSoDuThat` luôn ghi cho tháng hiện tại).
 - Khoản nợ tick với ngày trả: ngày trả trong tháng đến hạn thì dời về đúng ngày đó; trả ở tháng trước thì hiện dòng "trả trước" ở tháng trả và tháng đến hạn không trừ nữa. Dấu cũ `true` của tháng hiện tại mà hạn sau hôm nay thì đặt vào hôm nay.
 - Gợi ý xoay (`moPhongXoay`): dùng nguồn rẻ trước (phí quy theo ngày). Mỗi lần rút đủ cho 14 ngày tới, mỗi lần trả vẫn giữ đủ tiền cho 30 ngày tới, để không rút lẻ từng ngày hay trả rồi rút lại. Thẻ, ví thu phí trọn kỳ khi rút và mỗi khi qua thêm một kỳ, trả cuối kỳ, nguồn đắt trước. Kết quả gồm danh sách việc `viec` (rút, vay, trả, phí theo ngày), hiện ở Gợi ý xoay và chèn vào lịch tháng (dòng `loai: "xoay"`, có tính vào số dư chạy). "Cần thêm X/tháng" tìm nhị phân, làm tròn lên 100 000.
 - `duDau[thang]` là số dư đầu tháng, nhập tay hoặc suy ra từ số dư thật. Số dư thật nhập ở tháng hiện tại: `duDau = số thật - các khoản đã xảy ra` (thu và chi có ngày <= hôm nay, nợ đã tick đã trả; hóa đơn thẻ dự kiến không tính), **cộng ngược** các khoản của tháng sau mang dấu cũ `true` (dấu có ngày thì đã nằm trong lịch tháng trả nên không cần; tiền đã ra khỏi tài khoản, nhưng tháng sau vẫn trừ lại khoản đó, nên nếu không cộng ngược sẽ trừ hai lần). Kết quả được **đóng băng** vào `duDau`, `soDuThat[thang] = {so, ngay}` chỉ để hiển thị. Nhập tay `duDau` thì xóa `soDuThat` của tháng đó.
 - `ov[thang]` trên khoản nợ hoặc khoản thu = số tiền riêng cho đúng tháng đó.
 - Ngày 29–31 rơi vào tháng ngắn hơn thì dồn về ngày cuối tháng (`ngayThuc`).
-- Số nhỏ dưới mỗi dòng (số dư sau khoản đó) **chỉ hiện ở tháng đã nhập số dư thật** (`soDuThat[thang]`), và trừ lại `truoc` để ra đúng tiền còn trong tay. Tháng chưa nhập thì ẩn số nhỏ và nhãn "đáy", để không hiện số âm vô nghĩa.
+- Số nhỏ dưới mỗi dòng (số dư sau khoản đó) **chỉ hiện ở tháng đã nhập số dư thật hoặc tháng có dự báo nối tiếp** (từ mốc trở đi), và trừ lại `truoc` để ra đúng tiền còn trong tay. Tháng cũ không có số dư thật thì ẩn số nhỏ và nhãn "đáy", để không hiện số âm vô nghĩa.
+- Ô "Nguồn hoặc app" của khoản nợ có gợi ý tên nguồn (`datalist`). Nguồn hạn mức 0 chỉ hiện tên và nút "Dùng để xoay".
 - Số tiền hiển thị nhóm 3 chữ số ngăn bằng dấu cách: `3 101 000`.
 
 ## Trước khi push
