@@ -479,7 +479,7 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null, chonG
         });
       } else {
         const t = Math.min(Math.ceil(can / (1 - n.tyLe) / 1e5) * 1e5, con);
-        if (t <= 0) return;
+        if (t < 1000) return; // hạn mức chỉ còn vài đồng: không ghi việc rút 0đ
         if (S[i] <= 0) dem[i] = 0;
         S[i] += t;
         cash += t - t * n.tyLe;
