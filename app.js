@@ -2,7 +2,8 @@ const {
   useState,
   useEffect,
   useMemo,
-  useRef
+  useRef,
+  useDeferredValue
 } = React;
 const Svg = ({
   size = 18,
@@ -161,6 +162,60 @@ const layNguonXoay = nguon => nguon.filter(n => n.xoay && +n.xoay.han > 0).map(n
   // Cho đổi hóa đơn sang trả góp: phí mỗi tháng (tỷ lệ), 0 = không
   gop: n.xoay.doiGop && !(+n.xoay.toiThieu > 0) ? Math.max(0, n.xoay.phiGop === undefined || n.xoay.phiGop === "" ? 0.03 : +n.xoay.phiGop / 100) : 0
 })).sort((a, b) => a.phiNgay - b.phiNgay);
+/* Thẻ tín dụng còn dư nợ quay vòng (nguon.the = {duNo, tuThang, ngay, lai, toiThieu, traThem}):
+   mỗi kỳ cộng lãi % tháng vào dư nợ rồi trả tối thiểu % (cộng trả thêm nếu có, ít nhất 50 000đ).
+   Mỗi thẻ thành một khoản nợ ảo, số từng tháng nằm trong ov, để lịch, dự báo, gợi ý xoay dùng như khoản nợ thường. */
+function lichThe(nguon, months) {
+  const out = [];
+  if (!months.length) return out;
+  const cuoi = months[months.length - 1];
+  nguon.forEach(n => {
+    const t = n.the;
+    if (!t || !(+t.duNo > 0) || !/^\d{4}-\d{2}$/.test(t.tuThang || "")) return;
+    const r = Math.max(0, +t.lai || 0) / 100,
+      pct = Math.max(0, +t.toiThieu || 0) / 100,
+      them = Math.max(0, +t.traThem || 0);
+    const ov = {},
+      conNo = {},
+      lai = {};
+    let B = +t.duNo,
+      k = t.tuThang,
+      so = 0,
+      tongLai = 0;
+    while (diffM(k, cuoi) >= 0 && B >= 1 && so < 240) {
+      const I = Math.round(B * r),
+        S = B + I;
+      const P = Math.min(S, Math.max(Math.ceil(S * pct) + them, 50000));
+      ov[k] = P;
+      lai[k] = I;
+      tongLai += I;
+      B = S - P;
+      conNo[k] = B;
+      so++;
+      k = addM(k, 1);
+    }
+    if (!so) return;
+    out.push({
+      id: `the-${n.id}`,
+      name: `${n.ten} · trả tối thiểu thẻ`,
+      source: n.ten,
+      day: Math.min(31, Math.max(1, +t.ngay || 4)),
+      start: t.tuThang,
+      periods: so,
+      amount: ov[t.tuThang],
+      ov,
+      the: true,
+      nguonId: n.id,
+      conNo,
+      lai,
+      tongLai,
+      hetNo: B < 1 ? addM(k, -1) : null,
+      conCuoi: B,
+      denThang: addM(k, -1)
+    });
+  });
+  return out;
+}
 // Khoản nợ thuộc nguồn nào: tên hoặc nguồn của khoản có chứa tên nguồn (vd "Hóa đơn MoMo" thuộc "MoMo")
 const thuocNguon = (goc, ten) => {
   const t = String(ten || "").trim().toLowerCase();
@@ -188,8 +243,8 @@ const moTaViec = (v, n) => v.loai === "vay" ? {
   tien: -v.so
 } : v.loai === "doi" ? {
   ten: `Đổi ${n.ten} sang trả góp`,
-  phu: `Gợi ý xoay · ${fmt(v.so)} · ${v.ky} kỳ · mỗi kỳ ${fmt(v.moiKy)}`,
-  tien: v.so - v.moiKy
+  phu: `Gợi ý xoay · ${fmt(v.so)}${v.tsh ? ` (gồm chi sinh hoạt ${fmt(v.tsh)})` : ""} · ${v.ky} kỳ · mỗi kỳ ${fmt(v.moiKy)}${v.gopCu ? ` · cộng kỳ góp gợi ý trước ${fmt(v.gopCu)}` : ""}`,
+  tien: v.so - v.moiKy - (v.tsh || 0) - (v.gopCu || 0)
 } : v.loai === "gop" ? {
   ten: `Góp ${n.ten}`,
   phu: "Gợi ý xoay · kỳ góp của các lần đổi gợi ý",
@@ -269,13 +324,25 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null, chonG
     return delta + (them && d === 5 && tuThang && diffM(tuThang, k) >= 0 && (!denThang || diffM(k, denThang) >= 0) ? them : 0);
   };
   // Nhìn trước L ngày: tiền sẽ hụt sâu nhất bao nhiêu (kể cả khoản vay đến hạn), để rút một lần đủ dùng và trả mà không phải rút lại ngay
+  // Tính cả các kỳ góp của những lần đổi trả góp đã chọn. (Đã thử tính cả chi sinh hoạt trả bằng thẻ, ví:
+  // kết quả hụt nhiều hơn vì rút ít đi rồi thiếu, nên không tính.)
   const nhinTruoc = (j, L) => {
     let run = 0,
       m = 0;
     for (let q = j + 1; q <= Math.min(j + L, N - 1); q++) {
+      const {
+        k: kq,
+        d: dq
+      } = duBao.ngay[q];
       run += thuNgay(q);
       vay.forEach((v, i) => {
         if (v && v.han === q) run -= v.P * (1 + ds[i].tyLe);
+      });
+      ds.forEach((n, i) => {
+        if (!n.gop || !gopLich[i].length || dq !== Math.min(n.ngayHD, soNgayThang(kq))) return;
+        gopLich[i].forEach(g => {
+          if (g.tu !== kq && g.con > 0) run -= g.Y;
+        });
       });
       if (run < m) m = run;
     }
@@ -477,6 +544,22 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null, chonG
     diem
   };
 }
+// Gộp việc trả chi sinh hoạt (tsh) và kỳ góp cũ (gop) vào việc đổi trả góp cùng ngày, cùng nguồn: tiền như cũ, ít dòng hơn
+function gopCungNgay(viec) {
+  const doi = {};
+  const ra = viec.map(v => v.loai === "doi" ? doi[`${v.k}|${v.d}|${v.i}`] = {
+    ...v
+  } : v);
+  return ra.filter(v => {
+    const g = (v.loai === "tsh" || v.loai === "gop") && doi[`${v.k}|${v.d}|${v.i}`];
+    if (!g) return true;
+    if (v.loai === "tsh") {
+      g.tsh = v.so;
+      g.thang = v.thang;
+    } else g.gopCu = v.so;
+    return false;
+  });
+}
 // So hai kết quả mô phỏng: ít hụt hơn (làm tròn nghìn) thì tốt hơn, bằng nhau thì ít phí hơn
 const phiCua = r => r.phi.reduce((s, x) => s + x, 0);
 const totHon = (a, b) => {
@@ -572,6 +655,15 @@ function App() {
   const [coDuLieu, setCoDuLieu] = useState(false);
   const [month, setMonth] = useState(NAY.key);
   const [tab, setTab] = useState("thang");
+  // Cuộn xuống thì thu gọn phần đầu trang (ẩn dòng phụ, số nhỏ lại) để lịch có thêm chỗ. Hai ngưỡng khác nhau để không nhấp nháy.
+  const [gon, setGon] = useState(false);
+  useEffect(() => {
+    const xem = () => setGon(g => g ? window.scrollY > 16 : window.scrollY > 96);
+    window.addEventListener("scroll", xem, {
+      passive: true
+    });
+    return () => window.removeEventListener("scroll", xem);
+  }, []);
   const [modal, setModal] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [picker, setPicker] = useState(null);
@@ -678,6 +770,9 @@ function App() {
     for (let k = dau; diffM(k, cuoi) >= 0; k = addM(k, 1)) out.push(k);
     return out;
   }, [debts, incomes, NAY.key]);
+  // Thẻ tín dụng có dư nợ quay vòng: khoản nợ ảo tự tính (lãi + trả tối thiểu mỗi tháng)
+  const theNo = useMemo(() => lichThe(nguon, months), [nguon, months]);
+  const tatCaNo = useMemo(() => theNo.length ? [...debts, ...theNo] : debts, [debts, theNo]);
 
   /* ---------- các khoản tiền ra vào của một tháng ----------
      tinh = có trừ hoặc cộng vào tiền của tháng này không.
@@ -701,7 +796,7 @@ function App() {
         goc: i
       });
     });
-    debts.forEach(d => {
+    tatCaNo.forEach(d => {
       const o = debtInMonth(d, k);
       if (!o) return;
       const khoaTra = `${k}|${d.id}`;
@@ -717,11 +812,11 @@ function App() {
         han,
         day: han,
         ten: d.name,
-        phu: `Kỳ ${o.period}/${d.periods} · ${d.source}`,
+        phu: d.the ? `Lãi ${fmt(d.lai[k])} · dư nợ thẻ còn ${fmt(d.conNo[k])}` : `Kỳ ${o.period}/${d.periods} · ${d.source}`,
         tien: -o.amount,
         tinh: true,
-        rieng: !!(d.ov && d.ov[k] !== undefined),
-        cuoiKy: o.isLast,
+        rieng: !d.the && !!(d.ov && d.ov[k] !== undefined),
+        cuoiKy: o.isLast && !d.the,
         daTra: !!pv,
         ngayTra: nt,
         goc: d
@@ -743,7 +838,7 @@ function App() {
       if (!nt || nt.thang !== k) return;
       const [kNo, id] = khoa.split("|");
       if (diffM(k, kNo) <= 0) return;
-      const d = debts.find(x => x.id === id);
+      const d = tatCaNo.find(x => x.id === id);
       const o = d && debtInMonth(d, kNo);
       if (!o) return;
       ra.push({
@@ -776,7 +871,7 @@ function App() {
         paidSum = 0,
         inc = 0,
         tra = 0;
-      debts.forEach(d => {
+      tatCaNo.forEach(d => {
         const o = debtInMonth(d, k);
         if (!o) return;
         due += o.amount;
@@ -807,7 +902,7 @@ function App() {
       };
     });
     return map;
-  }, [months, debts, incomes, hanMuc, paid, duDau, soDuThat, NAY.key]);
+  }, [months, tatCaNo, incomes, hanMuc, paid, duDau, soDuThat, NAY.key]);
   const rong = {
     due: 0,
     paidSum: 0,
@@ -895,8 +990,20 @@ function App() {
     };
   }, [byMonth, months, soDuThat, NAY.key]);
 
-  /* ---------- gợi ý xoay vòng ---------- */
+  /* ---------- gợi ý xoay vòng ----------
+     Chạy mô phỏng nhiều lần nên tính ở lượt vẽ sau (useDeferredValue): gõ số vào ô vẫn mượt, kết quả cập nhật ngay sau đó. */
+  const nenXoay = useMemo(() => ({
+    duBao,
+    byMonth,
+    nguon
+  }), [duBao, byMonth, nguon]);
+  const hoan = useDeferredValue(nenXoay);
   const xoay = useMemo(() => {
+    const {
+      duBao,
+      byMonth,
+      nguon
+    } = hoan;
     // Các khoản nợ cùng nguồn đang giữ hạn mức: giữ theo ngày trả (để mô phỏng) và số đang giữ hôm nay (để hiện)
     const giuNgay = {},
       giuHomNay = {};
@@ -938,6 +1045,7 @@ function App() {
     if (!ds.length || duBao.min >= 0) return {
       ds,
       kq: null,
+      duBao,
       giu: giuHomNay
     };
     // Đổi trả góp: xét lần lượt từng điểm đổi được theo ngày, thử 3, 6, 9, 12 kỳ, giữ cách tốt nhất (ít hụt, rồi ít phí)
@@ -958,6 +1066,28 @@ function App() {
         }
       });
     });
+    // Ngày hóa đơn: trả lại chi sinh hoạt, kỳ góp cũ gộp vào dòng đổi trả góp cùng ngày, để lịch chỉ có một dòng
+    kq = {
+      ...kq,
+      viec: gopCungNgay(kq.viec)
+    };
+    return {
+      ds,
+      kq,
+      chon,
+      duBao,
+      giu: giuHomNay
+    };
+  }, [hoan, NAY.key, NAY.ngay]);
+  // "Cần thêm mỗi tháng" (tìm nhị phân, khoảng 30 lần mô phỏng): chỉ tính khi đang mở Tổng quan
+  const xoayDu = useMemo(() => {
+    if (tab !== "tongquan" || !xoay.kq) return xoay;
+    const {
+      duBao,
+      ds,
+      kq,
+      chon
+    } = xoay;
     let canThem = 0,
       tu = addM(NAY.key, 1),
       den = kq.hutCuoi;
@@ -972,18 +1102,17 @@ function App() {
       canThem = Math.ceil(hi / 100000) * 100000;
     }
     return {
-      ds,
-      kq,
+      ...xoay,
       canThem,
       tu,
-      den,
-      giu: giuHomNay
+      den
     };
-  }, [duBao, byMonth, nguon, NAY.key, NAY.ngay]);
+  }, [xoay, tab, NAY.key]);
 
   /* ---------- số dư sau xoay: dự báo từng ngày cộng các việc xoay gợi ý ----------
      Đây là số chính hiện ở cả hai tab; số "chưa xoay" (duBao) chỉ để tham khảo. */
   const sauXoay = useMemo(() => {
+    const duBao = xoay.duBao || hoan.duBao;
     // Tiền vào ra mỗi ngày do xoay: các việc gợi ý, cộng phần chi sinh hoạt trả bằng thẻ, ví (tiền mặt không bị trừ)
     const them = xoay.kq ? {
       ...xoay.kq.shDung
@@ -1038,7 +1167,7 @@ function App() {
       minD,
       hetAm
     };
-  }, [duBao, xoay]);
+  }, [xoay, hoan]);
 
   /* ---------- dòng thời gian của tháng đang xem ----------
      Tháng từ mốc số dư thật trở đi: nối tiếp số dư sau xoay. Tháng cũ hơn: chỉ tính trong tháng. */
@@ -1277,7 +1406,7 @@ function App() {
     });
   }
   return /*#__PURE__*/React.createElement("div", {
-    className: "min-h-screen bg-[#F7F5FB] text-slate-700",
+    className: "min-h-screen tc-app text-slate-700",
     style: {
       fontFamily: "'Inter','Segoe UI',system-ui,sans-serif"
     }
@@ -1287,13 +1416,13 @@ function App() {
   }, "Có bản mới. Bấm để tải lại."), /*#__PURE__*/React.createElement("div", {
     className: "mx-auto max-w-2xl lg:max-w-6xl pb-28"
   }, /*#__PURE__*/React.createElement("header", {
-    className: "sticky top-0 z-20 px-4 lg:px-8 pt-4 pb-5 rounded-b-3xl shadow-sm bg-gradient-to-br from-rose-100 via-violet-100 to-sky-100"
+    className: `sticky top-0 z-20 px-4 lg:px-8 py-3 tc-header ${gon ? "tc-gon" : ""}`
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex items-center justify-between"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => monthIdx > 0 && setMonth(months[monthIdx - 1]),
     disabled: monthIdx <= 0,
-    className: "p-2 rounded-xl bg-white/60 hover:bg-white disabled:opacity-30",
+    className: "p-2 rounded-xl tc-ghost disabled:opacity-30",
     "aria-label": "Tháng trước"
   }, /*#__PURE__*/React.createElement(ChevronLeft, {
     size: 18
@@ -1303,7 +1432,7 @@ function App() {
       allowed: months,
       onPick: setMonth
     }),
-    className: "flex items-center gap-2 px-4 py-1.5 rounded-xl bg-white/60 hover:bg-white transition"
+    className: "flex items-center gap-2 px-4 py-1.5 rounded-xl tc-ghost transition"
   }, /*#__PURE__*/React.createElement(CalendarDays, {
     size: 16,
     className: "text-violet-500"
@@ -1314,33 +1443,33 @@ function App() {
   }, "nay")), /*#__PURE__*/React.createElement("button", {
     onClick: () => monthIdx < months.length - 1 && setMonth(months[monthIdx + 1]),
     disabled: monthIdx >= months.length - 1,
-    className: "p-2 rounded-xl bg-white/60 hover:bg-white disabled:opacity-30",
+    className: "p-2 rounded-xl tc-ghost disabled:opacity-30",
     "aria-label": "Tháng sau"
   }, /*#__PURE__*/React.createElement(ChevronRight, {
     size: 18
   }))), /*#__PURE__*/React.createElement("div", {
-    className: "mt-4 text-center"
+    className: "mt-3 text-center"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-500"
+    className: "text-xs text-slate-500 tc-an"
   }, "Còn phải trả trong tháng"), /*#__PURE__*/React.createElement("div", {
-    className: "text-4xl font-bold tracking-tight tabular-nums mt-1 text-slate-800"
+    className: "text-3xl font-semibold tracking-tight tabular-nums mt-1 text-slate-800 tc-so"
   }, fmt(cur.remain), /*#__PURE__*/React.createElement("span", {
     className: "text-lg font-normal text-slate-500 ml-1"
   }, "đ")), /*#__PURE__*/React.createElement("div", {
-    className: "text-xs text-slate-500 mt-1"
+    className: "text-xs text-slate-500 mt-1 tc-an"
   }, "Cả tháng ", fmt(cur.due), "đ · đã trả ", fmt(cur.paidSum), "đ")), /*#__PURE__*/React.createElement("div", {
-    className: "mt-3 h-2 rounded-full bg-white/70 overflow-hidden"
+    className: "mt-3 h-2 rounded-full tc-track overflow-hidden"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "h-full bg-emerald-300 transition-all duration-500 rounded-full",
+    className: "h-full tc-fill transition-all duration-500 rounded-full",
     style: {
       width: `${progress * 100}%`
     }
   })), /*#__PURE__*/React.createElement("nav", {
-    className: "mt-4 flex gap-1 bg-white/60 p-1 rounded-2xl text-sm"
+    className: "mt-3 flex gap-1 tc-seg p-1 rounded-xl text-sm"
   }, [["thang", "Tháng này"], ["tongquan", "Tổng quan"], ["dongbo", "Đồng bộ"]].map(([k, l]) => /*#__PURE__*/React.createElement("button", {
     key: k,
     onClick: () => setTab(k),
-    className: `flex-1 py-2 rounded-xl transition ${tab === k ? "bg-white text-slate-800 font-medium shadow-sm" : "text-slate-500"}`
+    className: `flex-1 py-2 rounded-lg transition ${tab === k ? "tc-seg-on font-medium" : "text-slate-500"}`
   }, l)))), tab === "thang" && /*#__PURE__*/React.createElement(TabThang, {
     month: month,
     NAY: NAY,
@@ -1421,7 +1550,8 @@ function App() {
     setNguon: setNguon,
     duBao: duBao,
     sauXoay: sauXoay,
-    xoay: xoay,
+    xoay: xoayDu,
+    theNo: theNo,
     moSua: moSua,
     moXoa: moXoa,
     moThem: loai => setModal({
@@ -1514,7 +1644,7 @@ function ChonNgayTra({
     className: "mt-4 space-y-2"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => onChon(isoNgay(NAY.key, NAY.ngay)),
-    className: `${nut} bg-emerald-300 text-emerald-700 hover:bg-emerald-100`
+    className: `${nut} bg-emerald-50 text-emerald-700 hover:bg-emerald-100`
   }, /*#__PURE__*/React.createElement("span", null, "Hôm nay"), /*#__PURE__*/React.createElement("span", {
     className: "tabular-nums"
   }, ngayNgan(NAY.key, NAY.ngay))), /*#__PURE__*/React.createElement("button", {
@@ -1622,7 +1752,7 @@ function TabThang({
   }, /*#__PURE__*/React.createElement("div", {
     className: "lg:order-2 lg:sticky lg:top-6 space-y-3"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-3 lg:grid-cols-1 gap-2 -mt-3 lg:mt-0 relative z-10"
+    className: "grid grid-cols-3 lg:grid-cols-1 gap-2 mt-3 lg:mt-0"
   }, /*#__PURE__*/React.createElement(ChiSo, {
     nhan: "Thu nhập",
     gt: cur.inc,
@@ -1666,10 +1796,10 @@ function TabThang({
   }, "Lịch trong tháng")), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-400 px-1 mb-2"
   }, (coSoDu ? "Số nhỏ = tiền còn trong tay sau khoản đó (đã trừ chi sinh hoạt tính đều" + (sxThang && !soDuThat ? ", dự báo nối tiếp từ số dư thật" : "") + "). " : "Số dư sau từng khoản chỉ hiện ở tháng bạn đã nhập số dư thật. ") + "Tick ✓ để ghi ngày trả thật. Dòng tím là gợi ý xoay, làm thật rồi thì bấm Đã làm."), /*#__PURE__*/React.createElement("ol", {
-    className: "space-y-1.5"
+    className: "tc-list"
   }, /*#__PURE__*/React.createElement("li", {
     key: "du-dau-thang",
-    className: `rounded-2xl border border-dashed px-3 py-2 flex items-center gap-2 ${dauHien < 0 ? "bg-rose-50 border-rose-200" : "bg-slate-50 border-slate-200"}`
+    className: "tc-row-phu px-3 py-2 flex items-center gap-2"
   }, /*#__PURE__*/React.createElement("span", {
     className: "flex-1 min-w-0 text-sm text-slate-500"
   }, "Số dư đầu tháng", /*#__PURE__*/React.createElement("span", {
@@ -1684,7 +1814,7 @@ function TabThang({
     size: 14
   }))), laThangNay && /*#__PURE__*/React.createElement("li", {
     key: "so-du-that",
-    className: "rounded-2xl border border-dashed bg-slate-50 border-slate-200 px-3 py-2 flex items-center gap-2"
+    className: "tc-row-phu px-3 py-2 flex items-center gap-2"
   }, /*#__PURE__*/React.createElement("span", {
     className: "flex-1 min-w-0 text-sm text-slate-500"
   }, "Số dư thật hôm nay", /*#__PURE__*/React.createElement("span", {
@@ -1699,11 +1829,11 @@ function TabThang({
     const mo = it.loai === "no" && !it.tinh;
     return /*#__PURE__*/React.createElement("li", {
       key: it.khoa || `${it.loai}-${it.id}-${n}`,
-      className: `bg-white rounded-2xl shadow-sm border-l-4 ${mo ? "opacity-60 " : ""}${it.loai === "thu" ? "border-emerald-300" : it.loai === "xoay" ? "border-violet-300 border-dashed" : it.loai === "truoc" ? "border-sky-300 border-dashed" : it.daTra ? "border-slate-200" : it.cuoiKy ? "border-violet-300" : "border-rose-200"}`
+      className: `${mo ? "opacity-60 " : ""}${it.loai === "xoay" ? "tc-row-xoay" : it.loai === "truoc" ? "tc-row-truoc" : ""}`
     }, /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-3 p-3"
     }, /*#__PURE__*/React.createElement("div", {
-      className: `w-9 shrink-0 text-center rounded-xl py-1.5 text-xs font-bold ${it.loai === "thu" ? "bg-emerald-50 text-emerald-600" : it.loai === "truoc" ? "bg-sky-50 text-sky-600" : "bg-violet-50 text-violet-500"}`
+      className: `w-9 shrink-0 text-center text-xs font-semibold tabular-nums ${it.loai === "thu" ? "text-emerald-600" : it.loai === "truoc" ? "text-sky-600" : it.loai === "xoay" ? "text-violet-600" : "text-slate-500"}`
     }, String(it.day).padStart(2, "0")), /*#__PURE__*/React.createElement("button", {
       onClick: () => it.loai === "truoc" || it.loai === "xoay" ? null : moBang(it),
       className: "min-w-0 flex-1 text-left"
@@ -1713,21 +1843,10 @@ function TabThang({
       className: "text-xs text-slate-400 flex items-center gap-1.5 flex-wrap"
     }, /*#__PURE__*/React.createElement("span", {
       className: "truncate"
-    }, it.phu), it.cuoiKy && /*#__PURE__*/React.createElement("span", {
-      className: "inline-flex items-center gap-0.5 bg-violet-50 text-violet-600 px-1.5 py-0.5 rounded-md font-medium"
-    }, /*#__PURE__*/React.createElement(Flag, {
-      size: 10
-    }), " kỳ cuối"), it.rieng && /*#__PURE__*/React.createElement("span", {
-      className: "bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded-md font-medium"
-    }, "riêng tháng này"), tra && /*#__PURE__*/React.createElement("span", {
-      className: "bg-emerald-50 text-emerald-600 px-1.5 py-0.5 rounded-md font-medium"
-    }, tra), it.loai === "truoc" && /*#__PURE__*/React.createElement("span", {
-      className: "bg-sky-50 text-sky-600 px-1.5 py-0.5 rounded-md font-medium"
-    }, "trả trước"), quaHan(it) && /*#__PURE__*/React.createElement("span", {
-      className: "bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded-md font-medium"
-    }, "quá hạn, đã trả chưa?"), it.day_ && /*#__PURE__*/React.createElement("span", {
-      className: "bg-rose-50 text-rose-600 px-1.5 py-0.5 rounded-md font-medium"
-    }, "đáy"))), /*#__PURE__*/React.createElement("div", {
+    }, it.phu), [quaHan(it) && ["qh", "bg-amber-50 text-amber-700", "quá hạn, đã trả chưa?"], it.day_ && ["day", "bg-rose-50 text-rose-600", "đáy"], tra && ["tra", "bg-emerald-50 text-emerald-700", tra], it.loai === "truoc" && ["truoc", "bg-sky-50 text-sky-600", "trả trước"], it.cuoiKy && +it.goc.periods > 1 && ["cuoi", "bg-violet-50 text-violet-600", "kỳ cuối"], it.rieng && ["rieng", "bg-amber-50 text-amber-700", "riêng tháng này"]].filter(Boolean).slice(0, 2).map(([k, c, t]) => /*#__PURE__*/React.createElement("span", {
+      key: k,
+      className: `${c} px-1.5 py-0.5 rounded-md font-medium`
+    }, t)))), /*#__PURE__*/React.createElement("div", {
       className: "text-right shrink-0"
     }, /*#__PURE__*/React.createElement("div", {
       className: `font-semibold tabular-nums ${it.loai === "thu" ? "text-emerald-500" : it.daTra && it.loai === "no" ? "text-slate-300" : it.loai === "truoc" ? "text-sky-600 text-sm" : it.loai === "xoay" ? "text-violet-600 text-sm" : "text-slate-700"}`
@@ -1735,7 +1854,7 @@ function TabThang({
       className: `text-xs tabular-nums ${it.bal < 0 ? "text-rose-400" : "text-slate-400"}`
     }, fmt(it.bal))), it.loai === "xoay" && (it.viec.loai === "vay" || it.viec.loai === "rut" || it.viec.loai === "doi") && /*#__PURE__*/React.createElement("button", {
       onClick: () => moDaLam(it),
-      className: "px-2 py-1 shrink-0 rounded-lg bg-violet-100 text-violet-800 text-xs font-medium hover:bg-violet-200"
+      className: "px-2 py-1 shrink-0 rounded-lg bg-violet-500 text-white text-xs font-medium hover:bg-violet-600"
     }, "Đã làm"), (it.loai === "no" || it.loai === "truoc") && /*#__PURE__*/React.createElement("button", {
       onClick: () => bamTra(it),
       className: `w-9 h-9 shrink-0 rounded-xl border flex items-center justify-center transition ${it.daTra ? "bg-emerald-300 border-emerald-300 text-white" : "border-slate-200 text-transparent hover:border-emerald-300"}`,
@@ -1745,14 +1864,16 @@ function TabThang({
     }))));
   }), timeline.length === 0 && /*#__PURE__*/React.createElement("li", {
     key: "trong",
-    className: "bg-white rounded-2xl p-5 text-center text-sm text-slate-400 shadow-sm"
+    className: "p-5 text-center text-sm text-slate-400"
   }, "Tháng này chưa có khoản nào. Bấm nút cộng góc dưới để thêm.")))), chon && /*#__PURE__*/React.createElement(Sheet, {
     onClose: () => setChon(null)
   }, /*#__PURE__*/React.createElement("h3", {
     className: "text-lg font-semibold text-slate-800 truncate"
   }, chon.ten), /*#__PURE__*/React.createElement("p", {
     className: "text-sm text-slate-500 mt-1"
-  }, chon.phu), (chon.loai === "no" || chon.lapLai) && /*#__PURE__*/React.createElement("div", {
+  }, chon.phu), chon.goc && chon.goc.the && /*#__PURE__*/React.createElement("p", {
+    className: "mt-3 text-sm text-slate-500 bg-slate-50 rounded-xl p-3"
+  }, "Khoản này app tự tính từ dư nợ thẻ: mỗi tháng cộng lãi rồi trả tối thiểu. Sửa dư nợ, lãi, % tối thiểu hay trả thêm ở Tổng quan → Nguồn xoay → ", chon.goc.source, ". Trả xong thì tick ✓ như khoản thường."), (chon.loai === "no" || chon.lapLai) && !(chon.goc && chon.goc.the) && /*#__PURE__*/React.createElement("div", {
     className: "mt-4 bg-amber-50 border border-amber-200 rounded-xl p-3"
   }, /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-amber-800 mb-2"
@@ -1801,7 +1922,7 @@ function TabThang({
       setChon(null);
     },
     className: "w-full py-3 rounded-xl bg-violet-300 text-violet-900 font-medium hover:bg-violet-400"
-  }, "Đổi trả góp"), /*#__PURE__*/React.createElement("button", {
+  }, "Đổi trả góp"), !chon.goc.the && /*#__PURE__*/React.createElement("button", {
     onClick: () => {
       moSua(chon.loai, chon.goc);
       setChon(null);
@@ -1809,7 +1930,7 @@ function TabThang({
     className: "w-full py-3 rounded-xl bg-violet-100 text-violet-800 font-medium hover:bg-violet-200 flex items-center justify-center gap-2"
   }, /*#__PURE__*/React.createElement(Pencil, {
     size: 16
-  }), " Sửa toàn bộ khoản"), /*#__PURE__*/React.createElement("button", {
+  }), " Sửa toàn bộ khoản"), !chon.goc.the && /*#__PURE__*/React.createElement("button", {
     onClick: () => {
       moXoa(chon.loai, chon.goc.id, chon.ten);
       setChon(null);
@@ -1844,6 +1965,7 @@ function TabTongQuan({
   duBao,
   sauXoay,
   xoay,
+  theNo = [],
   moSua,
   moXoa,
   moThem
@@ -1875,7 +1997,7 @@ function TabTongQuan({
     nen: "bg-rose-50"
   }), /*#__PURE__*/React.createElement(ONho, {
     nhan: "Dự kiến hết nợ",
-    chu: monthLabel(endMonth),
+    chu: monthLabel(endMonth) + (theNo.some(t => !t.hetNo) ? " · thẻ chưa hết" : ""),
     nen: "bg-emerald-50"
   }), /*#__PURE__*/React.createElement(ONho, {
     nhan: coXoay ? "Tiền thấp nhất (đã tính xoay)" : "Tiền thấp nhất",
@@ -1914,7 +2036,7 @@ function TabTongQuan({
     }, /*#__PURE__*/React.createElement("div", {
       className: "h-2 rounded-full bg-slate-100 overflow-hidden"
     }, /*#__PURE__*/React.createElement("div", {
-      className: "h-full rounded-full bg-gradient-to-r from-violet-200 to-rose-300",
+      className: "h-full rounded-full tc-fill",
       style: {
         width: `${b.due / maxDue * 100}%`
       }
@@ -1951,6 +2073,7 @@ function TabTongQuan({
     nguon: nguon,
     setNguon: setNguon,
     giu: xoay.giu,
+    theNo: theNo,
     moXoa: moXoa
   })), /*#__PURE__*/React.createElement(Muc, {
     tieuDe: `Khoản nợ (${debts.length})`,
@@ -2073,7 +2196,7 @@ function GoiYXoay({
       key: `${v.d}|${v.i}|${v.loai}`,
       className: "flex items-center gap-2 py-1"
     }, /*#__PURE__*/React.createElement("span", {
-      className: "w-9 shrink-0 text-center rounded-xl py-1 text-xs font-bold bg-violet-50 text-violet-500"
+      className: "w-9 shrink-0 text-center text-xs font-semibold tabular-nums text-violet-600"
     }, String(v.d).padStart(2, "0")), /*#__PURE__*/React.createElement("div", {
       className: "flex-1 min-w-0"
     }, /*#__PURE__*/React.createElement("div", {
@@ -2273,6 +2396,7 @@ function QuanLyNguon({
   nguon,
   setNguon,
   giu = {},
+  theNo = [],
   moXoa
 }) {
   const [ten, setTen] = useState("");
@@ -2304,6 +2428,22 @@ function QuanLyNguon({
   const doiTen = (id, v) => setNguon(l => l.map(n => n.id === id ? {
     ...n,
     ten: v
+  } : n));
+  // Dư nợ thẻ quay vòng: mặc định lãi 3,19%/tháng (mức cao nhất Sacombank công bố từ 02/2026), tối thiểu 3%
+  const doiThe = (id, k, v) => setNguon(l => l.map(n => n.id === id ? {
+    ...n,
+    the: k === null ? undefined : {
+      duNo: 0,
+      tuThang: addM(homNay().key, 1),
+      ngay: +n.ngayHoaDon || 5,
+      lai: 3.19,
+      toiThieu: 3,
+      traThem: 0,
+      ...(n.the || {}),
+      ...(k ? {
+        [k]: v
+      } : {})
+    }
   } : n));
   const doiNgayHD = (id, v) => setNguon(l => l.map(n => n.id === id ? {
     ...n,
@@ -2339,7 +2479,10 @@ function QuanLyNguon({
         [n.id]: true
       })),
       className: "px-2 py-1 shrink-0 rounded-lg bg-violet-100 text-violet-800 text-xs font-medium hover:bg-violet-200"
-    }, "Dùng để xoay"), /*#__PURE__*/React.createElement("button", {
+    }, "Dùng để xoay"), !hienO && n.traSau && !n.the && /*#__PURE__*/React.createElement("button", {
+      onClick: () => doiThe(n.id),
+      className: "px-2 py-1 shrink-0 rounded-lg bg-slate-100 text-slate-600 text-xs font-medium hover:bg-slate-200"
+    }, "Dư nợ thẻ"), /*#__PURE__*/React.createElement("button", {
       onClick: () => moXoa("nguon", n.id, n.ten),
       className: "p-1.5 text-slate-300 hover:text-rose-500 shrink-0",
       "aria-label": "Xóa"
@@ -2389,14 +2532,7 @@ function QuanLyNguon({
       checked: !!x.chiSH,
       onChange: e => doiXoay(n.id, "chiSH", e.target.checked),
       className: "w-4 h-4 accent-emerald-400 shrink-0"
-    }), "Trả chi sinh hoạt bằng nguồn này (không phí)"), x.chiSH && /*#__PURE__*/React.createElement(React.Fragment, null, "trả lại ngày", /*#__PURE__*/React.createElement("input", {
-      type: "number",
-      min: "1",
-      max: "31",
-      value: n.ngayHoaDon || 15,
-      onChange: e => doiNgayHD(n.id, Math.min(31, Math.max(1, +e.target.value || 15))),
-      className: `w-14 text-right tabular-nums ${o}`
-    }))), hienO && !(+x.toiThieu > 0) && /*#__PURE__*/React.createElement("div", {
+    }), "Trả chi sinh hoạt bằng nguồn này (không phí)")), hienO && !(+x.toiThieu > 0) && /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2 text-xs text-slate-500"
     }, /*#__PURE__*/React.createElement("label", {
       className: "flex-1 min-w-0 flex items-center gap-2"
@@ -2414,7 +2550,24 @@ function QuanLyNguon({
         doiXoay(n.id, "phiGop", t === "" ? 0 : t.endsWith(".") ? t : +t);
       },
       className: `w-14 text-right tabular-nums ${o}`
-    }))), +x.han > 0 && g && g.so > 0 && /*#__PURE__*/React.createElement("p", {
+    }))), hienO && !(+x.toiThieu > 0) && (x.chiSH || x.doiGop) && /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center gap-2 text-xs text-slate-500"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "flex-1 min-w-0"
+    }, "Ngày đến hạn hóa đơn hằng tháng (trả lại chi sinh hoạt, kỳ góp)"), /*#__PURE__*/React.createElement("input", {
+      type: "number",
+      min: "1",
+      max: "31",
+      value: n.ngayHoaDon || 15,
+      onChange: e => doiNgayHD(n.id, Math.min(31, Math.max(1, +e.target.value || 15))),
+      className: `w-14 text-right tabular-nums ${o}`
+    })), n.the && /*#__PURE__*/React.createElement(TheQuayVong, {
+      n: n,
+      lich: theNo.find(t => t.nguonId === n.id),
+      doiThe: doiThe,
+      o: o,
+      soThapPhan: soThapPhan
+    }), +x.han > 0 && g && g.so > 0 && /*#__PURE__*/React.createElement("p", {
       className: "text-xs text-slate-400"
     }, "Đang trừ ", fmt(g.so), " của: ", g.ten.join(", "), ". Còn trống hôm nay khoảng ", /*#__PURE__*/React.createElement("b", {
       className: "text-slate-600"
@@ -2431,6 +2584,74 @@ function QuanLyNguon({
     disabled: !ten.trim(),
     className: "px-3 py-1.5 rounded-lg bg-violet-200 text-violet-800 text-sm font-medium disabled:opacity-30 shrink-0"
   }, "Thêm")));
+}
+
+/* Ô nhập dư nợ thẻ quay vòng của một nguồn, kèm tóm tắt lịch trả tối thiểu */
+function TheQuayVong({
+  n,
+  lich,
+  doiThe,
+  o,
+  soThapPhan
+}) {
+  const t = n.the;
+  const oSo = (k, nhan) => /*#__PURE__*/React.createElement(Truong, {
+    nhan: nhan
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "text",
+    inputMode: "decimal",
+    value: t[k] === undefined ? "" : String(t[k]).replace(".", ","),
+    onChange: e => {
+      const v = soThapPhan(e.target.value);
+      doiThe(n.id, k, v === "" ? 0 : v.endsWith(".") ? v : +v);
+    },
+    className: `w-full text-right tabular-nums ${o}`
+  }));
+  const dau = lich ? lich.start : null;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "tc-the space-y-2"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center justify-between gap-2"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "text-xs font-medium text-slate-600"
+  }, "Dư nợ thẻ quay vòng"), /*#__PURE__*/React.createElement("button", {
+    onClick: () => doiThe(n.id, null),
+    className: "text-xs text-slate-400 hover:text-rose-500"
+  }, "Bỏ")), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-2 gap-2"
+  }, /*#__PURE__*/React.createElement(Truong, {
+    nhan: "Dư nợ còn lại"
+  }, /*#__PURE__*/React.createElement(NumInput, {
+    value: t.duNo || "",
+    onChange: v => doiThe(n.id, "duNo", v === "" ? 0 : v),
+    className: `w-full text-right tabular-nums ${o}`
+  })), /*#__PURE__*/React.createElement(Truong, {
+    nhan: "Tự tính từ tháng"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "month",
+    value: t.tuThang || "",
+    onChange: e => /^\d{4}-\d{2}$/.test(e.target.value) && doiThe(n.id, "tuThang", e.target.value),
+    className: `w-full ${o}`
+  })), /*#__PURE__*/React.createElement(Truong, {
+    nhan: "Ngày trả"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "number",
+    min: "1",
+    max: "31",
+    value: t.ngay || 4,
+    onChange: e => doiThe(n.id, "ngay", Math.min(31, Math.max(1, +e.target.value || 4))),
+    className: `w-full text-right tabular-nums ${o}`
+  })), oSo("lai", "Lãi %/tháng"), oSo("toiThieu", "Trả tối thiểu %"), /*#__PURE__*/React.createElement(Truong, {
+    nhan: "Trả thêm mỗi tháng"
+  }, /*#__PURE__*/React.createElement(NumInput, {
+    value: t.traThem || "",
+    onChange: v => doiThe(n.id, "traThem", v === "" ? 0 : v),
+    className: `w-full text-right tabular-nums ${o}`
+  }))), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-slate-400"
+  }, lich ? /*#__PURE__*/React.createElement(React.Fragment, null, "Kỳ ", shortMonth(dau), " trả ", /*#__PURE__*/React.createElement("b", {
+    className: "text-slate-600"
+  }, fmt(lich.ov[dau])), " (lãi ", fmt(lich.lai[dau]), "). ", lich.hetNo ? `Trả hết vào ${shortMonth(lich.hetNo)}, tổng lãi ${fmt(lich.tongLai)}.` : `Đến ${shortMonth(lich.denThang)} vẫn còn ${fmt(lich.conCuoi)}, tổng lãi ${fmt(lich.tongLai)}.`, " Dư nợ là số còn lại sau kỳ trả gần nhất, không gồm phần trả góp đã ghi riêng.") : "Nhập dư nợ còn lại sau kỳ trả gần nhất (không gồm phần trả góp đã ghi riêng). App tự cộng lãi và trừ tiền trả tối thiểu mỗi tháng."));
 }
 
 /* ================================================================== */
@@ -2494,7 +2715,7 @@ function ManHinhCho({
     return () => clearTimeout(t);
   }, []);
   return /*#__PURE__*/React.createElement("div", {
-    className: "min-h-screen bg-[#F7F5FB] flex flex-col items-center justify-center gap-4 px-6 text-center",
+    className: "min-h-screen tc-app flex flex-col items-center justify-center gap-4 px-6 text-center",
     style: {
       fontFamily: "'Inter','Segoe UI',system-ui,sans-serif"
     }
@@ -2564,7 +2785,7 @@ function ManHinhDangNhap({
     }
   };
   return /*#__PURE__*/React.createElement("div", {
-    className: "min-h-screen bg-gradient-to-br from-rose-50 via-violet-50 to-sky-50 flex items-center justify-center p-4",
+    className: "min-h-screen tc-app flex items-center justify-center p-4",
     style: {
       fontFamily: "'Inter','Segoe UI',system-ui,sans-serif"
     }
@@ -3049,7 +3270,7 @@ function ChiSo({
   tot
 }) {
   return /*#__PURE__*/React.createElement("div", {
-    className: "bg-white rounded-2xl p-2.5 shadow-sm"
+    className: "tc-card rounded-2xl p-2.5"
   }, /*#__PURE__*/React.createElement("div", {
     className: "text-slate-400 text-xs"
   }, nhan), /*#__PURE__*/React.createElement("div", {
@@ -3063,11 +3284,11 @@ function ONho({
   nen
 }) {
   return /*#__PURE__*/React.createElement("div", {
-    className: `${nen} rounded-2xl p-3 shadow-sm`
+    className: "tc-card rounded-2xl p-3"
   }, /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-slate-500"
   }, nhan), /*#__PURE__*/React.createElement("div", {
-    className: "font-bold text-slate-800 tabular-nums mt-1"
+    className: `font-semibold tabular-nums mt-1 ${nen === "bg-rose-50" ? "text-rose-600" : nen === "bg-amber-50" ? "text-amber-700" : "text-slate-800"}`
   }, chu ?? `${fmt(gt)}đ`));
 }
 function Muc({
@@ -3105,13 +3326,13 @@ function Dong({
   xoa
 }) {
   const mauNhan = {
-    emerald: "bg-emerald-50 text-emerald-600",
-    violet: "bg-violet-50 text-violet-500"
+    emerald: "text-emerald-600",
+    violet: "text-slate-500"
   }[mau];
   return /*#__PURE__*/React.createElement("div", {
     className: "flex items-center gap-3 px-3 py-2.5 border-b border-slate-50 last:border-0"
   }, /*#__PURE__*/React.createElement("div", {
-    className: `w-9 shrink-0 text-center rounded-xl py-1.5 text-xs font-bold ${mauNhan}`
+    className: `w-9 shrink-0 text-center text-xs font-semibold tabular-nums ${mauNhan}`
   }, nhan), /*#__PURE__*/React.createElement("div", {
     className: "flex-1 min-w-0"
   }, /*#__PURE__*/React.createElement("div", {

@@ -1,0 +1,67 @@
+/* Giao diện phẳng, nền trung tính, một màu nhấn chàm (indigo). Nạp sau app.css nên ghi đè được class Tailwind cùng tên.
+   Không cần dựng lại Tailwind: class mới của giao diện đều tên tc-*, viết thẳng ở đây. */
+body,.tc-app{background:#F4F5F7}
+.tc-app{color:#334155}
+.tc-header{background:#fff;border-bottom:1px solid #E6E8EC}
+.tc-ghost{background:#F3F4F6}.tc-ghost:hover{background:#E8EAEE}
+.tc-track{background:#EEF0F3}.tc-fill{background:#6366F1}
+.tc-seg{background:#F1F2F5}.tc-seg-on{background:#fff;color:#0F172A;box-shadow:0 1px 2px rgba(15,23,42,.08)}
+.tc-app .shadow-sm{box-shadow:0 0 0 1px #E6E8EC}
+.tc-card{background:#fff;box-shadow:0 0 0 1px #E6E8EC}
+.tc-list{background:#fff;border-radius:1rem;box-shadow:0 0 0 1px #E6E8EC;overflow:hidden;list-style:none;margin:0;padding:0}
+.tc-list>li+li{border-top:1px solid #F0F1F4}
+.tc-row-phu{background:#FAFAFB}
+.tc-row-xoay{background:#F5F6FF}
+.tc-row-truoc{background:#F4F9FD}
+.tc-the{border-top:1px dashed #E6E8EC;padding-top:.5rem}
+.tc-app .font-bold{font-weight:600}
+.tc-so{transition:font-size .15s}
+.tc-gon .tc-an{display:none}
+.tc-gon .tc-so{font-size:1.5rem;line-height:2rem}
+.tc-app .backdrop-blur-sm{-webkit-backdrop-filter:none;backdrop-filter:none}
+.bg-emerald-300{background-color:#10B981}.border-emerald-300{border-color:#10B981}
+.hover\:border-emerald-300:hover{border-color:#10B981}
+.accent-emerald-400{accent-color:#4F46E5}
+/* violet -> indigo, rose -> red (màu cảnh báo) */
+.border-rose-200{--tw-border-opacity:1;border-color:rgb(254 202 202/var(--tw-border-opacity,1))}
+.border-violet-300{--tw-border-opacity:1;border-color:rgb(165 180 252/var(--tw-border-opacity,1))}
+.border-b-violet-400{--tw-border-opacity:1;border-bottom-color:rgb(129 140 248/var(--tw-border-opacity,1))}
+.border-t-violet-400{--tw-border-opacity:1;border-top-color:rgb(129 140 248/var(--tw-border-opacity,1))}
+.bg-rose-100{--tw-bg-opacity:1;background-color:rgb(254 226 226/var(--tw-bg-opacity,1))}
+.bg-rose-300{--tw-bg-opacity:1;background-color:rgb(252 165 165/var(--tw-bg-opacity,1))}
+.bg-rose-400{--tw-bg-opacity:1;background-color:rgb(248 113 113/var(--tw-bg-opacity,1))}
+.bg-rose-50{--tw-bg-opacity:1;background-color:rgb(254 242 242/var(--tw-bg-opacity,1))}
+.bg-violet-100{--tw-bg-opacity:1;background-color:rgb(224 231 255/var(--tw-bg-opacity,1))}
+.bg-violet-200{--tw-bg-opacity:1;background-color:rgb(199 210 254/var(--tw-bg-opacity,1))}
+.bg-violet-300{--tw-bg-opacity:1;background-color:rgb(165 180 252/var(--tw-bg-opacity,1))}
+.bg-violet-400{--tw-bg-opacity:1;background-color:rgb(129 140 248/var(--tw-bg-opacity,1))}
+.bg-violet-50{--tw-bg-opacity:1;background-color:rgb(238 242 255/var(--tw-bg-opacity,1))}
+.bg-violet-500{--tw-bg-opacity:1;background-color:rgb(99 102 241/var(--tw-bg-opacity,1))}
+.text-rose-400{--tw-text-opacity:1;color:rgb(248 113 113/var(--tw-text-opacity,1))}
+.text-rose-500{--tw-text-opacity:1;color:rgb(239 68 68/var(--tw-text-opacity,1))}
+.text-rose-600{--tw-text-opacity:1;color:rgb(220 38 38/var(--tw-text-opacity,1))}
+.text-rose-700{--tw-text-opacity:1;color:rgb(185 28 28/var(--tw-text-opacity,1))}
+.text-rose-800{--tw-text-opacity:1;color:rgb(153 27 27/var(--tw-text-opacity,1))}
+.text-rose-900{--tw-text-opacity:1;color:rgb(127 29 29/var(--tw-text-opacity,1))}
+.text-violet-400{--tw-text-opacity:1;color:rgb(129 140 248/var(--tw-text-opacity,1))}
+.text-violet-500{--tw-text-opacity:1;color:rgb(99 102 241/var(--tw-text-opacity,1))}
+.text-violet-600{--tw-text-opacity:1;color:rgb(79 70 229/var(--tw-text-opacity,1))}
+.text-violet-700{--tw-text-opacity:1;color:rgb(67 56 202/var(--tw-text-opacity,1))}
+.text-violet-800{--tw-text-opacity:1;color:rgb(55 48 163/var(--tw-text-opacity,1))}
+.text-violet-900{--tw-text-opacity:1;color:rgb(49 46 129/var(--tw-text-opacity,1))}
+.hover\:border-violet-300:hover{--tw-border-opacity:1;border-color:rgb(165 180 252/var(--tw-border-opacity,1))}
+.hover\:bg-rose-200:hover{--tw-bg-opacity:1;background-color:rgb(254 202 202/var(--tw-bg-opacity,1))}
+.hover\:bg-rose-400:hover{--tw-bg-opacity:1;background-color:rgb(248 113 113/var(--tw-bg-opacity,1))}
+.hover\:bg-violet-100:hover{--tw-bg-opacity:1;background-color:rgb(224 231 255/var(--tw-bg-opacity,1))}
+.hover\:bg-violet-200:hover{--tw-bg-opacity:1;background-color:rgb(199 210 254/var(--tw-bg-opacity,1))}
+.hover\:bg-violet-300:hover{--tw-bg-opacity:1;background-color:rgb(165 180 252/var(--tw-bg-opacity,1))}
+.hover\:bg-violet-400:hover{--tw-bg-opacity:1;background-color:rgb(129 140 248/var(--tw-bg-opacity,1))}
+.hover\:bg-violet-50:hover{--tw-bg-opacity:1;background-color:rgb(238 242 255/var(--tw-bg-opacity,1))}
+.hover\:bg-violet-500:hover{--tw-bg-opacity:1;background-color:rgb(99 102 241/var(--tw-bg-opacity,1))}
+.hover\:bg-violet-600:hover{--tw-bg-opacity:1;background-color:rgb(79 70 229/var(--tw-bg-opacity,1))}
+.hover\:text-rose-500:hover{--tw-text-opacity:1;color:rgb(239 68 68/var(--tw-text-opacity,1))}
+.hover\:text-rose-600:hover{--tw-text-opacity:1;color:rgb(220 38 38/var(--tw-text-opacity,1))}
+.hover\:text-violet-500:hover{--tw-text-opacity:1;color:rgb(99 102 241/var(--tw-text-opacity,1))}
+.hover\:text-violet-600:hover{--tw-text-opacity:1;color:rgb(79 70 229/var(--tw-text-opacity,1))}
+.hover\:text-violet-700:hover{--tw-text-opacity:1;color:rgb(67 56 202/var(--tw-text-opacity,1))}
+.focus\:border-violet-300:focus{--tw-border-opacity:1;border-color:rgb(165 180 252/var(--tw-border-opacity,1))}
