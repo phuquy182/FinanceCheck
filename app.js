@@ -243,8 +243,8 @@ const moTaViec = (v, n) => v.loai === "vay" ? {
   tien: -v.so
 } : v.loai === "doi" ? {
   ten: `Đổi ${n.ten} sang trả góp`,
-  phu: `Gợi ý xoay · ${fmt(v.so)}${v.tsh ? ` (gồm chi sinh hoạt ${fmt(v.tsh)})` : ""} · ${v.ky} kỳ · mỗi kỳ ${fmt(v.moiKy)}${v.gopCu ? ` · cộng kỳ góp gợi ý trước ${fmt(v.gopCu)}` : ""}`,
-  tien: v.so - v.moiKy - (v.tsh || 0) - (v.gopCu || 0)
+  phu: `Gợi ý xoay · ${fmt(v.so)}${v.tsh || v.rut ? ` (gồm ${[v.rut ? `tiền rút ${fmt(v.rut)}` : "", v.tsh ? `chi sinh hoạt ${fmt(v.tsh)}` : ""].filter(Boolean).join(", ")})` : ""} · ${v.ky} kỳ · mỗi kỳ ${fmt(v.moiKy)}${v.gopCu ? ` · cộng kỳ góp gợi ý trước ${fmt(v.gopCu)}` : ""}`,
+  tien: v.so - v.moiKy - (v.tsh || 0) - (v.gopCu || 0) - (v.rut || 0)
 } : v.loai === "gop" ? {
   ten: `Góp ${n.ten}`,
   phu: "Gợi ý xoay · kỳ góp của các lần đổi gợi ý",
@@ -286,9 +286,11 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null, chonG
     shDung = {};
   // Đổi hóa đơn sang trả góp (nguồn có gop): kỳ 1 trả ngay trong hóa đơn đó, các kỳ sau vào ngày hóa đơn từng tháng.
   // Mỗi kỳ = số đổi / số kỳ + phí % mỗi tháng x số đổi. Các kỳ chưa trả giữ hạn mức.
+  // Phần đã rút trước tháng này (sTruoc) nằm trong hóa đơn tháng này nên cũng đổi được trả góp, thay vì giữ nợ mất phí kỳ
   const gopLich = ds.map(() => []),
     gopGiu = ds.map(() => 0),
     diem = [];
+  let sTruoc = ds.map(() => 0);
   let hut = 0,
     hutK = null,
     hutD = 0,
@@ -354,6 +356,7 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null, chonG
   }, ngayThu) => {
     cash += thuNgay(ngayThu);
     const kh = `${k}|${d}`;
+    if (d === 1) sTruoc = S.slice();
     ds.forEach((n, i) => {
       if (n.giu && n.giu[kh]) giu[i] -= n.giu[kh];
       if (n.toiThieu) {
@@ -374,7 +377,8 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null, chonG
       }
       if (S[i] <= 0) return;
       dem[i]++;
-      if (dem[i] >= n.ky) {
+      // Nguồn cho đổi trả góp (như MoMo): phí giữ nợ tính vào ngày hóa đơn, ở khối đổi trả góp bên dưới
+      if (!n.gop && dem[i] >= n.ky) {
         const f = S[i] * n.tyLe;
         phi[i] += f;
         cash -= f;
@@ -434,16 +438,41 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null, chonG
           ghi(k, d, i, "gop", tong);
         }
       }
-      // Phần đổi được hôm nay: hóa đơn 1 kỳ của nguồn đến hạn hôm nay, cộng chi sinh hoạt vừa trả lại
-      const X = (n.doiNgay && n.doiNgay[kh] || 0) + (i === shI ? tshHom : 0);
-      if (X < 1e5) return; // MoMo: hóa đơn tối thiểu 100 000đ
+      // Phần đổi được hôm nay: hóa đơn 1 kỳ của nguồn đến hạn hôm nay, cộng chi sinh hoạt vừa trả lại,
+      // cộng phần rút gợi ý từ trước tháng này còn nợ (vào ngày hóa đơn)
+      const laNgayHD = d === Math.min(n.ngayHD, soNgayThang(k));
+      const Xr = laNgayHD ? Math.max(0, Math.min(S[i], sTruoc[i])) : 0;
+      const X = (n.doiNgay && n.doiNgay[kh] || 0) + (i === shI ? tshHom : 0) + Xr;
       const khoa = `${kh}|${i}`;
-      diem.push(khoa);
-      const N = chonGop[khoa] || 0;
-      if (!N) return;
-      const Y = X * (1 / N + n.gop);
-      if (n.han - giu[i] - S[i] - (i === shI ? SH : 0) - gopGiu[i] < (N - 1) * Y) return; // dư nợ + phí phải trong hạn mức
-      cash += X - Y;
+      const N = X >= 1e5 ? chonGop[khoa] || 0 : 0; // MoMo: hóa đơn tối thiểu 100 000đ
+      if (X >= 1e5) diem.push(khoa);
+      const Y = N ? X * (1 / N + n.gop) : 0;
+      // dư nợ + phí phải trong hạn mức
+      const doi = N > 0 && n.han - giu[i] - (S[i] - Xr) - (i === shI ? SH : 0) - gopGiu[i] >= (N - 1) * Y;
+      if (laNgayHD && S[i] > 0) {
+        // Phần rút từ trước tháng này mà không đổi trả góp: trả hóa đơn rồi rút lại, mất phí rút thêm một lần
+        if (!doi && Xr > 0) {
+          const f = Xr * n.tyLe;
+          phi[i] += f;
+          cash -= f;
+          ghi(k, d, i, "phi", f);
+        }
+        dem[i] = 0;
+      }
+      if (!doi) return;
+      // Phần hóa đơn không phải trả hết hôm nay (tiền vào X - Xr), phần rút chuyển từ nợ xoay sang nợ góp, kỳ 1 trả ngay
+      cash += X - Xr - Y;
+      if (Xr > 0) {
+        S[i] -= Xr;
+        if (S[i] < 1) {
+          S[i] = 0;
+          dem[i] = 0;
+          het[i] = {
+            k,
+            d
+          };
+        }
+      }
       gopGiu[i] += (N - 1) * Y;
       gopLich[i].push({
         tu: k,
@@ -453,7 +482,8 @@ function moPhongXoay(duBao, ds, them = 0, tuThang = null, denThang = null, chonG
       phi[i] += X * n.gop * N;
       ghi(k, d, i, "doi", X, {
         ky: N,
-        moiKy: Y
+        moiKy: Y,
+        rut: Xr
       });
     });
     const canDu = cash < 0 ? -(cash + nhinTruoc(ngayThu, 14)) : 0;
@@ -1051,7 +1081,12 @@ function App() {
     // Đổi trả góp: xét lần lượt từng điểm đổi được theo ngày, thử 3, 6, 9, 12 kỳ, giữ cách tốt nhất (ít hụt, rồi ít phí)
     let chon = {},
       kq = moPhongXoay(duBao, ds);
-    if (ds.some(n => n.gop)) kq.diem.slice().forEach(c => {
+    // Đổi rồi thì lần rút sau có thể khác, sinh thêm điểm đổi mới: lấy lần lượt điểm chưa xét sớm nhất của kết quả hiện tại
+    const daXet = new Set();
+    if (ds.some(n => n.gop)) for (let lan = 0; lan < 80; lan++) {
+      const c = kq.diem.find(x => !daXet.has(x));
+      if (!c) break;
+      daXet.add(c);
       [3, 6, 9, 12].forEach(N => {
         const r = moPhongXoay(duBao, ds, 0, null, null, {
           ...chon,
@@ -1065,7 +1100,7 @@ function App() {
           };
         }
       });
-    });
+    }
     // Ngày hóa đơn: trả lại chi sinh hoạt, kỳ góp cũ gộp vào dòng đổi trả góp cùng ngày, để lịch chỉ có một dòng
     kq = {
       ...kq,
